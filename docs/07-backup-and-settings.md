@@ -108,6 +108,21 @@ check show as *added since this check* until you check again.
 **More → Settings → Appearance** has one switch: **Text size** (Normal / Large). It is
 per-device and doesn't sync. Sable is dark only, so there is no theme switch.
 
+## Experimental: Sable Copilot
+
+**More → Settings → Experimental → Sable Copilot** defaults to **Off**. Turning it **On**
+adds **More → Find → Copilot** on this device so you can ask one read-only question across
+your artists, ideas, conventions, line-ups and nearby guest spots using your Gemini key
+(stored in **AI → AI setup**).
+
+- **Read-only:** answers link straight to matching records in Artists, Ideas and Radar and
+  never change saved data.
+- **Minimal text only:** sends artist names, handles, ranks, tags and studio cities, idea
+  titles, tags, placements, statuses and links, and show or guest-spot metadata — never
+  free-text notes, descriptions or photos. Every answer shows which tools were called and
+  a **Sent to Gemini** summary.
+- Per-device and doesn't sync.
+
 ## When to back up
 
 - **Before clearing your browser data** or its site storage.

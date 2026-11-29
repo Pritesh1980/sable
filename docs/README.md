@@ -55,6 +55,10 @@ page: a bottom bar on a phone, a top bar on a laptop.
 | **Ideas** — tattoo ideas, with Boards as a tab | | **App**: **Settings** · **Help** |
 | **AI** — generated concepts on their own wall | | |
 
+Enabling the optional **Sable Copilot** switch in *More → Settings* also adds
+**Copilot** under *More → Find* for single-question read-only Q&A across artists, ideas
+and shows.
+
 A short version is built into the app under **More → Help**: plain questions (*How do I add
 an artist?*), each answered in a few lines with a link to its part of this guide.
 
@@ -79,7 +83,7 @@ records, not activation instructions. The shared guide screenshots use fictional
 4. **[Ideas & boards](04-brief-and-boards.md)** — capture ideas, link artists, build boards.
 5. **[Conventions & studios](05-conventions-and-studios.md)** — shows near you, their artist line-ups and competition winners, and where artists work.
 6. **[AI concepts](06-concepts.md)** — generate in an artist's style, prompt packs, variants, relief STLs.
-7. **[Settings, backup & restore](07-backup-and-settings.md)** — account, backups, and moving data.
+7. **[Settings, backup & restore](07-backup-and-settings.md)** — account, backups, the experimental Copilot switch, and moving data.
 
 ---
 

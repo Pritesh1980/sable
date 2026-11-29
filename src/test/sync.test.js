@@ -24,6 +24,7 @@ describe('collectionFor / KEY_TO_COLLECTION', () => {
     expect(collectionFor('openai_api_key')).toBeNull()
     expect(collectionFor('gemini_api_key')).toBeNull()
     expect(collectionFor('tattoo_nearby_radius')).toBeNull() // #183 radius preference
+    expect(collectionFor('tattoo_copilot_enabled')).toBeNull() // #189 copilot flag
   })
 
   it('only the seven expected keys are synced', () => {

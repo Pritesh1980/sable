@@ -129,4 +129,15 @@ describe('root and pipeline routes', () => {
     expect(inDialog.getByAltText('Staged reference 1')).toBeInTheDocument()
     expect(inDialog.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
   })
+
+  it('gates /copilot on the Settings flag (#189)', async () => {
+    const first = renderAt('/copilot')
+    expect(await screen.findByRole('heading', { name: 'Sable Copilot' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /open settings/i })).toHaveAttribute('href', '/settings')
+    first.unmount()
+
+    localStorage.setItem('tattoo_copilot_enabled', '1')
+    renderAt('/copilot')
+    expect(await screen.findByLabelText(/your question/i)).toBeInTheDocument()
+  })
 })
