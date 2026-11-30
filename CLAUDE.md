@@ -316,6 +316,10 @@ Measured by the owner's private AI usage ledger (`~/code/ai-usage`), Sept–Oct 
 Nearly all the waste is context, not the choice of model: every reply re-reads the
 whole conversation, so cost grows with what a session is carrying.
 
+- **Always use worktrees for code changes.** Work in an isolated git worktree
+  (`.worktrees/` or `.claude/worktrees/`, or a branched/shared subagent workspace)
+  whenever working on code, unless it is a trivial minor update. This keeps the root
+  checkout clean and avoids colliding with concurrent sessions or uncommitted work.
 - **One unit of work per session.** Two sessions that ran for 11 and 12 days carried
   about 70% of Claude spend, and new tasks often began on 300k–950k tokens left over
   from earlier ones. When new work is asked for in a session already past ~150k
