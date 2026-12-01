@@ -10,7 +10,7 @@ import { STYLE_TAGS, DEFAULT_STUDIOS } from './artists'
 import { matchArtistsForIdea, artistsForIdea } from './planning'
 import { CONVENTIONS, isPastEdition, mergeConventionOverrides, migrateEditionMap } from './conventions'
 import { indexLineup } from './lineup'
-import { curatedPicksFor, mergeLineupSeeds } from './lineupSeeds'
+import { curatedPicksFor, isProvisionalLineup, mergeLineupSeeds } from './lineupSeeds'
 import { worthTheTrip } from './worthTheTrip'
 import { formatSpotDates, isIsoDate, nearbySoon, splitGuestSpots, todayIso } from './guestSpots'
 
@@ -643,6 +643,7 @@ function executeListConventions(args, context) {
         attendingIds,
         entries,
         curated,
+        provisional: isProvisionalLineup(storedLineups, key),
       })
 
       const attendingArtists = attendingIds

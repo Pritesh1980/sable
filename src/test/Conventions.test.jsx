@@ -62,9 +62,9 @@ describe('Conventions attendance editor', () => {
     expect(card.getByRole('link', { name: /more info/i })).toHaveAttribute('href', localConv.url)
   })
 
-  // A convention's own domain can lapse and get repurposed after this list was
-  // curated (it happened to london-international, Sept 2026) — the app must
-  // not keep pointing users at whatever that domain now serves.
+  // A convention's own domain can lapse or go dark after this list was curated
+  // (e.g. docks-liverpool returning 404) — the app must not keep pointing users
+  // at whatever a broken or repurposed domain serves.
   it('has no More-info link for a convention with no url', () => {
     renderConventions({
       artists: [],
@@ -228,6 +228,7 @@ function bigLondonCard() {
 // exercised; Big London 2026, Brighton 2027 and Tattoo Freeze 2027 arrive pre-loaded.
 const uktta = CONVENTIONS.find((c) => c.id === 'uktta-manchester')
 const brighton = CONVENTIONS.find((c) => c.id === 'brighton')
+const tattooFreeze = CONVENTIONS.find((c) => c.id === 'tattoo-freeze')
 
 function ukttaCard() {
   return screen.getByRole('heading', { name: uktta.name }).closest('div.animate-slide-up')
@@ -235,6 +236,10 @@ function ukttaCard() {
 
 function brightonCard() {
   return screen.getByRole('heading', { name: brighton.name }).closest('div.animate-slide-up')
+}
+
+function tattooFreezeCard() {
+  return screen.getByRole('heading', { name: tattooFreeze.name }).closest('div.animate-slide-up')
 }
 
 describe('Conventions artist index', () => {
@@ -249,6 +254,21 @@ describe('Conventions artist index', () => {
     renderConventions()
     const card = within(brightonCard())
     expect(card.getByRole('button', { name: /artist index/i })).toHaveTextContent(/359 artists/)
+  })
+
+  it('ships Tattoo Freeze 2027 exhibitors out of the box', () => {
+    renderConventions()
+    const card = within(tattooFreezeCard())
+    expect(card.getByRole('button', { name: /artist index/i })).toHaveTextContent(/135 artists/)
+  })
+
+  it('links UK Tattoo Fest 2027 to its artist list without linking the 2026 card there', () => {
+    renderConventions()
+    const card = within(heroCard())
+    fireEvent.click(card.getByRole('button', { name: /artist index/i }))
+    expect(card.getByRole('link', { name: /artist list/i })).toHaveAttribute('href', 'https://www.uktattoofest.co.uk/artists2027')
+    fireEvent.click(card.getByRole('button', { name: /2026/ }))
+    expect(card.queryByRole('link', { name: /artist list/i })).toBeNull()
   })
 
   it('does not offer the 2026 exhibitors as the 2027 line-up', () => {
@@ -444,6 +464,24 @@ describe('Conventions worth the trip', () => {
       conventionLineups: { 'uktta-manchester@2027': { entries: [{ name: 'Someone Else', handle: 'someoneelse', note: '' }] } },
     })
     expect(cardFor(uktta).getByText('Skip it')).toBeInTheDocument()
+  })
+
+  it('shows Too early to say on provisional 2027 seeds until a user imports a fuller list', () => {
+    renderConventions()
+    const freezeCard = cardFor(tattooFreeze)
+    expect(freezeCard.getByText('Too early to say')).toBeInTheDocument()
+    expect(freezeCard.getByText(/line-up still growing/)).toBeInTheDocument()
+    expect(freezeCard.queryByText('Skip it')).toBeNull()
+
+    const { unmount } = renderConventions({
+      conventionLineups: {
+        'tattoo-freeze@2027': { entries: [{ name: 'Someone Else', handle: 'someoneelse', note: '' }] },
+      },
+    })
+    const freezeCards = screen.getAllByRole('heading', { name: tattooFreeze.name })
+      .map((h) => within(h.closest('div.animate-slide-up')))
+    expect(freezeCards[1].getByText('Skip it')).toBeInTheDocument()
+    unmount()
   })
 
   it('has no verdict on a past edition, where there is no trip left to make', () => {

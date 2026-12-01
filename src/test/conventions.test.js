@@ -9,13 +9,12 @@ describe('CONVENTIONS', () => {
     expect(CONVENTIONS.length).toBeLessThanOrEqual(9)
   })
 
-  // A convention's own domain can lapse after this list was curated and get
-  // repurposed by whoever registers it next (london-international, Sept 2026:
-  // the root now serves an unrelated affiliate page, verified by fetching it,
-  // not assumed from search results). Sable must not keep linking users to
-  // that. Rather than relax the check for everyone, name the one exception —
-  // so a *different* convention silently losing its url still fails loudly.
-  const URL_NOT_REQUIRED = new Set(['london-international'])
+  // A convention's own domain can lapse or go dark after this list was curated
+  // (london-international's domain was repurposed before it was retired;
+  // docks-liverpool's Wix root returned 404 on 2026-12-01) — Sable must not
+  // keep linking users to broken or unrelated pages. Name the explicit
+  // exceptions so another show silently losing its url still fails loudly.
+  const URL_NOT_REQUIRED = new Set(['docks-liverpool'])
 
   it('every convention has required fields', () => {
     CONVENTIONS.forEach((c) => {

@@ -8,6 +8,7 @@ import {
   groupLineup,
   lineupCounts,
   lineupArtistDraft,
+  lineupSourceFor,
   MAX_LINEUP_ENTRIES,
 } from '../data/lineup'
 
@@ -226,5 +227,20 @@ describe('lineupArtistDraft', () => {
 
   it('has no notes when it does not know the show', () => {
     expect(lineupArtistDraft({ name: '', handle: 'x', note: '' }).notes).toBe('')
+  })
+})
+
+describe('lineupSourceFor', () => {
+  it('resolves edition-specific URLs and omits current-only links on past tabs', () => {
+    expect(lineupSourceFor({ id: 'uk-tattoo-fest', editionKey: 'uk-tattoo-fest@2027', url: 'https://www.uktattoofest.co.uk/' }, { current: true }))
+      .toBe('https://www.uktattoofest.co.uk/artists2027')
+    expect(lineupSourceFor({ id: 'uk-tattoo-fest', editionKey: 'uk-tattoo-fest@2026', url: 'https://www.uktattoofest.co.uk/' }, { current: false }))
+      .toBe('')
+    expect(lineupSourceFor({ id: 'brighton', editionKey: 'brighton@2027', url: 'https://www.brightontattoo.com/' }, { current: true }))
+      .toBe('https://www.brightontattoo.com/artists')
+    expect(lineupSourceFor({ id: 'brighton', editionKey: 'brighton@2026', url: 'https://www.brightontattoo.com/' }, { current: false }))
+      .toBe('')
+    expect(lineupSourceFor({ id: 'docks-liverpool', editionKey: 'docks-liverpool@2027', url: '' }, { current: true }))
+      .toBe('')
   })
 })

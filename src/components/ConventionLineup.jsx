@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import {
-  LINEUP_SOURCES,
   filterLineup,
   groupLineup,
   indexLineup,
   lineupArtistDraft,
   lineupCounts,
+  lineupSourceFor,
   parseLineup,
 } from '../data/lineup'
 import { appBaseUrl, buildGrabber } from '../data/lineupGrabber'
@@ -174,10 +174,10 @@ function GrabberPanel({ convention }) {
   )
 }
 
-function ImportPanel({ convention, onImport, hasEntries, onClear }) {
+function ImportPanel({ convention, current = true, onImport, hasEntries, onClear }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
-  const sourceUrl = LINEUP_SOURCES[convention.id] || convention.url
+  const sourceUrl = lineupSourceFor(convention, { current })
 
   function submit() {
     const parsed = parseLineup(text)
@@ -243,6 +243,7 @@ function ImportPanel({ convention, onImport, hasEntries, onClear }) {
 
 export default function ConventionLineup({
   convention,
+  current = true,
   artists = [],
   entries = [],
   attendingIds = [],
@@ -293,7 +294,7 @@ export default function ConventionLineup({
       </button>
 
       {expanded && counts.total === 0 && (
-        <ImportPanel convention={convention} onImport={onImport} hasEntries={false} onClear={onClear} />
+        <ImportPanel convention={convention} current={current} onImport={onImport} hasEntries={false} onClear={onClear} />
       )}
 
       {expanded && counts.total > 0 && (
@@ -383,6 +384,7 @@ export default function ConventionLineup({
           {importing && (
             <ImportPanel
               convention={convention}
+              current={current}
               hasEntries
               onClear={() => { onClear(); setImporting(false) }}
               onImport={(parsed) => { onImport(parsed); setImporting(false) }}

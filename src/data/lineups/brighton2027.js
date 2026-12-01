@@ -7,7 +7,7 @@
 //
 //     Name @handle — Studio, City
 //
-// Snapshot taken 1 December 2026 (359 confirmed/paid exhibitors) while
+// Snapshot taken 1 December 2026 (359 published exhibitors) while
 // applications continue to roll out, so treat it as a floor rather than the
 // final list. A later import merges into it rather than replacing it. Five rows
 // carry no Instagram handle because the source value wasn't a valid URL.

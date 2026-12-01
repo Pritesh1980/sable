@@ -146,4 +146,28 @@ describe('worthTheTrip', () => {
     expect(v.verdict).toBe('go')
     expect(v.reasons).toEqual(['6 of your artists, best #5', '4 field-guide picks', '9 at studios you follow'])
   })
+
+  it('returns Too early to say instead of Skip it for a provisional seed with no matches yet', () => {
+    expect(verdictFor({ entries: [stranger], provisional: true })).toEqual({
+      verdict: 'unknown',
+      label: 'Too early to say',
+      reasons: ['line-up still growing'],
+      provisional: true,
+    })
+  })
+
+  it('still calls go or maybe when a provisional seed already has saved or studio matches', () => {
+    expect(verdictFor({ entries: [stablemate], provisional: true })).toEqual({
+      verdict: 'maybe',
+      label: 'Maybe',
+      reasons: ['1 at a studio you follow'],
+    })
+    const farOne = verdictFor({
+      distanceMiles: FAR_MILES + 30,
+      entries: [{ name: 'Mid', handle: 'mid.ink', note: '' }, stranger],
+      provisional: true,
+    })
+    expect(farOne.verdict).toBe('maybe')
+    expect(farOne.reasons).toEqual(['1 of your artists, #12', 'a long way for one artist', 'line-up still growing'])
+  })
 })

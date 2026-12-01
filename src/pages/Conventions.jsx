@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CONVENTIONS, getConventionFavicon, isPastEdition, mergeConventionOverrides, migrateEditionMap, toggleConventionAttendee, viewEdition } from '../data/conventions'
 import { mergeLineupEntries, parseLineup } from '../data/lineup'
-import { curatedPicksFor, mergeLineupSeeds } from '../data/lineupSeeds'
+import { curatedPicksFor, isProvisionalLineup, mergeLineupSeeds } from '../data/lineupSeeds'
 import { worthTheTrip } from '../data/worthTheTrip'
 import { parseLineupHash } from '../data/lineupGrabber'
 import { mergeWinnerEntries, winnerKey } from '../data/winners'
@@ -98,10 +98,12 @@ const TRIP_TONE = {
   go: 'text-accent',
   maybe: 'text-cream',
   skip: 'text-cream-muted/70',
+  unknown: 'text-cream-muted/70',
 }
 
 function TripVerdict({ trip }) {
-  if (!trip || trip.verdict === 'unknown') return null
+  if (!trip) return null
+  if (trip.verdict === 'unknown' && !trip.provisional) return null
   return (
     <p className="text-xs font-mono leading-relaxed mt-2">
       <span className={`${TRIP_TONE[trip.verdict]} text-[0.625rem] tracking-widest uppercase`}>{trip.label}</span>
@@ -262,6 +264,7 @@ function HeroCard({ convention, past, current, trip, onPickYear, onAddCalendar, 
       <ConventionLineup
         key={`lineup-${convention.editionKey}`}
         convention={convention}
+        current={current}
         artists={artists}
         attendingIds={attendingIds}
         {...lineupProps}
@@ -324,6 +327,7 @@ function ConventionCard({ convention, past, current, trip, onPickYear, onAddCale
       <ConventionLineup
         key={`lineup-${convention.editionKey}`}
         convention={convention}
+        current={current}
         artists={artists}
         attendingIds={attendingIds}
         {...lineupProps}
@@ -588,6 +592,7 @@ export default function Conventions({
         attendingIds: view.attendingArtistIds,
         entries: lineupProps.entries,
         curated: curatedPicksFor(view.editionKey),
+        provisional: isProvisionalLineup(lineups, view.editionKey),
       }),
       onPickYear: (year) => setYears((prev) => ({ ...prev, [c.id]: year })),
       onAddCalendar: (edition) => {

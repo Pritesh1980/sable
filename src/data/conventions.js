@@ -1,5 +1,6 @@
 // Curated shortlist of UK tattoo conventions worth Pritesh's time:
 // the biggest English shows + the local Milton Keynes fest + the big Manchester show.
+// (The London Tattoo Convention at Tobacco Dock was retired after its historic run concluded.)
 //
 // Every show recurs, so a show holds a list of `editions`, one per year (#178).
 // Attendance, line-ups and winners belong to an edition, not to the show: stored
@@ -70,28 +71,6 @@ export const CONVENTIONS = [
     ],
   },
   {
-    id: 'london-international',
-    name: 'The London Tattoo Convention',
-    location: 'Tobacco Dock, London',
-    recurring: 'Annually, late September',
-    // Deliberately no url: thelondontattooconvention.com's root now serves an
-    // unrelated affiliate page (checked 2026-09-12 by fetching it directly,
-    // not inferred from search snippets — a sub-path like /trade-enquiries/
-    // still resolves to the real convention, so this reads as a compromised
-    // or repurposed install rather than a plain expired domain). "More info"
-    // hides itself rather than send anyone there; see Conventions.jsx. Restore
-    // once a verified current URL exists — don't guess a social handle in.
-    url: '',
-    summary: 'The most prestigious show in the country — a heavily curated international line-up in a Victorian dockside venue. Smaller and more exclusive than the arena shows.',
-    popular: true,
-    distanceMiles: 55,
-    editions: [
-      { year: 2026, dates: 'September 2026 (TBC)', startDate: null, endDate: null, endMonth: '2026-09', attendingArtistIds: [] },
-      // Checked 2026-12-01: no 2027 edition; historic Tobacco Dock run concluded.
-      { year: 2027, dates: 'September 2027 (TBC)', startDate: null, endDate: null, endMonth: '2027-09', attendingArtistIds: [] },
-    ],
-  },
-  {
     id: 'brighton',
     name: 'Brighton Tattoo Convention',
     location: 'The Brighton Centre, Brighton',
@@ -103,7 +82,7 @@ export const CONVENTIONS = [
     editions: [
       { year: 2026, dates: '28 February – 1 March 2026', startDate: '2026-02-28', endDate: '2026-03-01', attendingArtistIds: [] },
       // Confirmed directly on brightontattoo.com (checked 2026-12-01).
-      // Cross-referenced against the 359 paid 2027 exhibitors.
+      // Cross-referenced against the 359 published 2027 exhibitors.
       { year: 2027, dates: '27–28 February 2027', startDate: '2027-02-27', endDate: '2027-02-28', attendingArtistIds: ['adamblakeytattoos', 'johndarktattoo'] },
     ],
   },
@@ -112,7 +91,11 @@ export const CONVENTIONS = [
     name: 'The Docks Liverpool Tattoo & Arts Expo',
     location: 'Exhibition Centre Liverpool',
     recurring: 'Annually, May',
-    url: 'https://www.thedockstattooexpo.com/',
+    // Deliberately no url: thedockstattooexpo.com root returned HTTP 404 (Wix
+    // site unpublished, checked 2026-12-01) and Exhibition Centre Liverpool
+    // lists no 2027 dates yet. "More info" hides itself rather than send
+    // anyone to a 404; restore once a verified current URL returns.
+    url: '',
     summary: 'Built by tattoo artists for tattoo artists, on Liverpool\'s King\'s Dock waterfront. The north-west\'s main destination show.',
     distanceMiles: 175,
     editions: [

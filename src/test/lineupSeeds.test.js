@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { LINEUP_SEEDS, seedEntriesFor, mergeLineupSeeds, floorplanFor } from '../data/lineupSeeds'
+import { LINEUP_SEEDS, isProvisionalLineup, seedEntriesFor, mergeLineupSeeds, floorplanFor } from '../data/lineupSeeds'
+import { CONVENTIONS } from '../data/conventions'
 import { indexLineup, lineupCounts } from '../data/lineup'
 import { DEFAULT_ARTISTS, DEFAULT_STUDIOS } from '../data/artists'
 import { worthTheTrip } from '../data/worthTheTrip'
@@ -69,22 +70,73 @@ describe('the shipped 2027 line-ups', () => {
     const mine = indexed.filter((e) => e.savedArtistId).map((e) => e.savedArtistId).sort()
     expect(mine).toEqual(['adamblakeytattoos', 'johndarktattoo'])
 
+    const brighton2027 = CONVENTIONS
+      .find((c) => c.id === 'brighton')
+      .editions.find((e) => e.year === 2027)
+    expect(brighton2027.attendingArtistIds).toEqual(mine)
+
     const verdict = worthTheTrip({
       distanceMiles: 95,
       artists: DEFAULT_ARTISTS,
       studios: DEFAULT_STUDIOS,
-      attendingIds: mine,
+      attendingIds: brighton2027.attendingArtistIds,
       entries,
+      provisional: true,
     })
     expect(verdict.verdict).toBe('go')
-    expect(verdict.reasons).toEqual(expect.arrayContaining(['2 of your artists, best #20']))
+    expect(verdict.reasons).toEqual(['2 of your artists, best #20', '2 at studios you follow'])
     expect(floorplanFor('brighton@2027')).toBeNull()
   })
 
-  it('parses Tattoo Freeze 2027 exhibitors while leaving no guessed floor plan', () => {
+  it('parses Tattoo Freeze 2027 exhibitors cleanly without dropping shared handles', () => {
     const entries = seedEntriesFor('tattoo-freeze@2027')
-    expect(entries).toHaveLength(134)
+    expect(entries).toHaveLength(135)
+    expect(entries.find((e) => e.handle === 'alicelowndestattoos').note).toBe('Lady Rouge Tattoo Parlour')
+    expect(entries.find((e) => e.handle === 'chloejadeytattoos')).toEqual({
+      name: 'Chloe Jadey',
+      handle: 'chloejadeytattoos',
+      note: 'Last November Ink',
+    })
+    expect(entries.find((e) => e.handle === 'leahvonmunster')).toEqual({
+      name: 'Leah Munster',
+      handle: 'leahvonmunster',
+      note: 'Good Ship Tattoo',
+    })
+    expect(entries.find((e) => e.name === 'Pam Green')).toEqual({
+      name: 'Pam Green',
+      handle: '',
+      note: 'ABH Tattooing',
+    })
+    expect(entries.find((e) => e.name === 'Wayne Green')).toEqual({
+      name: 'Wayne Green',
+      handle: '',
+      note: 'ABH Tattooing',
+    })
+
+    const indexed = indexLineup(entries, DEFAULT_ARTISTS)
+    expect(indexed.filter((e) => e.savedArtistId)).toEqual([])
+    expect(worthTheTrip({
+      distanceMiles: 68,
+      artists: DEFAULT_ARTISTS,
+      studios: DEFAULT_STUDIOS,
+      attendingIds: [],
+      entries,
+      provisional: true,
+    })).toEqual({
+      verdict: 'unknown',
+      label: 'Too early to say',
+      reasons: ['line-up still growing'],
+      provisional: true,
+    })
     expect(floorplanFor('tattoo-freeze@2027')).toBeNull()
+  })
+
+  it('marks pre-show 2027 snapshots provisional until the user imports or clears them', () => {
+    expect(isProvisionalLineup({}, 'tattoo-freeze@2027')).toBe(true)
+    expect(isProvisionalLineup({}, 'brighton@2027')).toBe(true)
+    expect(isProvisionalLineup({}, 'big-london@2026')).toBe(false)
+    expect(isProvisionalLineup({ 'tattoo-freeze@2027': { entries: [], cleared: true } }, 'tattoo-freeze@2027')).toBe(false)
+    expect(isProvisionalLineup({ 'tattoo-freeze@2027': { entries: [{ name: 'X', handle: 'x', note: '' }] } }, 'tattoo-freeze@2027')).toBe(false)
   })
 })
 

@@ -16,13 +16,14 @@ for (const width of [440, 320]) {
     await openDemo(page, '/conventions')
 
     await expect(page.getByRole('heading', { name: 'Convention Radar' })).toBeVisible()
-    // Seeded 2027 line-ups already give a verdict against the fictional demo
-    // gallery (none of its artists are on them); unseeded shows stay quiet
-    // until someone is marked going.
-    await expect(page.locator('#convention-tattoo-freeze').getByText('Skip it')).toBeVisible()
-    await expect(page.locator('#convention-brighton').getByText('Skip it')).toBeVisible()
+    // Seeded 2027 line-ups are provisional snapshots (bookings still open), so
+    // against the fictional demo gallery they say "Too early to say" rather than
+    // calling the show a skip; unseeded shows stay quiet until someone is marked.
+    await expect(page.getByText(VERDICT)).toHaveCount(0)
+    await expect(page.locator('#convention-tattoo-freeze').getByText('Too early to say')).toBeVisible()
+    await expect(page.locator('#convention-brighton').getByText('Too early to say')).toBeVisible()
     const hero = page.locator('#convention-uk-tattoo-fest')
-    await expect(hero.getByText(VERDICT)).toHaveCount(0)
+    await expect(hero.getByText('Too early to say')).toHaveCount(0)
     await hero.getByRole('button', { name: 'Edit' }).tap()
     await hero.getByRole('button', { name: /Mora Vane/ }).tap()
     await expect(hero.getByText('Worth the trip')).toBeVisible()
