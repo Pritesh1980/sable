@@ -155,10 +155,11 @@ describe('Conventions editions', () => {
 
   it('says when dates come from a listing rather than the show itself', () => {
     const freeze = CONVENTIONS.find((c) => c.id === 'tattoo-freeze')
-    expect(edition(freeze, 2027).unconfirmed).toBe(true)
+    expect(edition(bigLondonShow, 2027).unconfirmed).toBe(true)
+    expect(edition(freeze, 2027).unconfirmed).toBeFalsy()
     renderConventions()
-    expect(cardFor(freeze).getByText(/not yet confirmed/i)).toBeInTheDocument()
-    expect(cardFor(bigLondonShow).queryByText(/not yet confirmed/i)).toBeNull()
+    expect(cardFor(bigLondonShow).getByText(/not yet confirmed/i)).toBeInTheDocument()
+    expect(cardFor(freeze).queryByText(/not yet confirmed/i)).toBeNull()
   })
 
   it('downloads the visible upcoming edition with its own attendees, not last year’s', () => {
@@ -176,6 +177,7 @@ describe('Conventions editions', () => {
     expect(ics).toContain('DTEND;VALUE=DATE:20270315')
     expect(ics).toContain('Seeing: @oscarakermo')
     expect(ics).not.toContain('zoia.ink')
+    expect(ics).not.toContain('not yet confirmed by the show')
     expect(ics).toContain('https://www.uktattoofest.co.uk/')
     fireEvent.click(card.getByRole('button', { name: /2026/ }))
     expect(card.queryByRole('button', { name: 'Add to calendar' })).toBeNull()
@@ -203,13 +205,14 @@ describe('Conventions editions', () => {
   it('carries the unconfirmed-date warning into the calendar event', () => {
     const downloadCalendar = vi.fn()
     renderConventions({ downloadCalendar })
-    fireEvent.click(cardFor(localConv).getByRole('button', { name: 'Add to calendar' }))
+    fireEvent.click(cardFor(bigLondonShow).getByRole('button', { name: 'Add to calendar' }))
     expect(downloadCalendar.mock.calls[0][0]).toContain('not yet confirmed by the show')
   })
 
   it('omits the action for a TBC edition without known days', () => {
+    const ukttaShow = CONVENTIONS.find((c) => c.id === 'uktta-manchester')
     renderConventions()
-    expect(cardFor(bigLondonShow).queryByRole('button', { name: 'Add to calendar' })).toBeNull()
+    expect(cardFor(ukttaShow).queryByRole('button', { name: 'Add to calendar' })).toBeNull()
   })
 })
 
@@ -221,9 +224,14 @@ function bigLondonCard() {
   return screen.getByRole('heading', { name: bigLondon.name }).closest('div.animate-slide-up')
 }
 
-// Brighton ships no line-up, so it is where the from-empty import flow is
-// exercised; Big London now arrives with its list already in place.
+// UKTTA Manchester ships no line-up, so it is where the from-empty import flow is
+// exercised; Big London 2026, Brighton 2027 and Tattoo Freeze 2027 arrive pre-loaded.
+const uktta = CONVENTIONS.find((c) => c.id === 'uktta-manchester')
 const brighton = CONVENTIONS.find((c) => c.id === 'brighton')
+
+function ukttaCard() {
+  return screen.getByRole('heading', { name: uktta.name }).closest('div.animate-slide-up')
+}
 
 function brightonCard() {
   return screen.getByRole('heading', { name: brighton.name }).closest('div.animate-slide-up')
@@ -237,6 +245,12 @@ describe('Conventions artist index', () => {
     expect(card.getByRole('button', { name: /artist index/i })).toHaveTextContent(/466 artists/)
   })
 
+  it('ships Brighton 2027 exhibitors out of the box', () => {
+    renderConventions()
+    const card = within(brightonCard())
+    expect(card.getByRole('button', { name: /artist index/i })).toHaveTextContent(/359 artists/)
+  })
+
   it('does not offer the 2026 exhibitors as the 2027 line-up', () => {
     renderConventions()
     const card = within(bigLondonCard())
@@ -244,8 +258,8 @@ describe('Conventions artist index', () => {
   })
 
   it('keeps a line-up imported before editions existed on the 2026 edition', () => {
-    renderConventions({ conventionLineups: { brighton: { entries: [{ name: 'Martin Kubala', handle: 'kubalizmus', note: '' }] } } })
-    const card = within(brightonCard())
+    renderConventions({ conventionLineups: { 'uktta-manchester': { entries: [{ name: 'Martin Kubala', handle: 'kubalizmus', note: '' }] } } })
+    const card = within(ukttaCard())
     expect(card.getByRole('button', { name: /artist index/i })).not.toHaveTextContent(/1 artist/)
     fireEvent.click(card.getByRole('button', { name: /2026/ }))
     expect(card.getByRole('button', { name: /artist index/i })).toHaveTextContent(/1 artist/)
@@ -255,7 +269,7 @@ describe('Conventions artist index', () => {
     const setConventionLineups = vi.fn()
     renderConventions({ setConventionLineups })
 
-    const card = within(brightonCard())
+    const card = within(ukttaCard())
     fireEvent.click(card.getByRole('button', { name: /artist index/i }))
     fireEvent.change(card.getByLabelText(/paste the line-up/i), {
       target: { value: 'Oscar Akermo @oscarakermo\nMartin Kubala @kubalizmus' },
@@ -263,26 +277,26 @@ describe('Conventions artist index', () => {
     fireEvent.click(card.getByRole('button', { name: /^import/i }))
 
     const next = setConventionLineups.mock.calls[0][0]({})
-    expect(next['brighton@2027'].entries.map((e) => e.handle)).toEqual(['oscarakermo', 'kubalizmus'])
-    expect(next['brighton@2027'].updatedAt).toEqual(expect.any(String))
+    expect(next['uktta-manchester@2027'].entries.map((e) => e.handle)).toEqual(['oscarakermo', 'kubalizmus'])
+    expect(next['uktta-manchester@2027'].updatedAt).toEqual(expect.any(String))
   })
 
   it('merges a second import instead of dropping what was already there', () => {
     const setConventionLineups = vi.fn()
     renderConventions({
       setConventionLineups,
-      conventionLineups: { 'brighton@2027': { entries: [{ name: '', handle: 'oscarakermo', note: '' }] } },
+      conventionLineups: { 'uktta-manchester@2027': { entries: [{ name: '', handle: 'oscarakermo', note: '' }] } },
     })
 
-    const card = within(brightonCard())
+    const card = within(ukttaCard())
     fireEvent.click(card.getByRole('button', { name: /artist index/i }))
     fireEvent.click(card.getByRole('button', { name: /update list/i }))
     fireEvent.change(card.getByLabelText(/paste the line-up/i), { target: { value: '@kubalizmus' } })
     fireEvent.click(card.getByRole('button', { name: /^import/i }))
 
-    const prev = { 'brighton@2027': { entries: [{ name: '', handle: 'oscarakermo', note: '' }] } }
+    const prev = { 'uktta-manchester@2027': { entries: [{ name: '', handle: 'oscarakermo', note: '' }] } }
     const next = setConventionLineups.mock.calls[0][0](prev)
-    expect(next['brighton@2027'].entries.map((e) => e.handle)).toEqual(['oscarakermo', 'kubalizmus'])
+    expect(next['uktta-manchester@2027'].entries.map((e) => e.handle)).toEqual(['oscarakermo', 'kubalizmus'])
   })
 
   it('adds an artist from the index to the gallery and flags them attending', () => {
@@ -291,10 +305,10 @@ describe('Conventions artist index', () => {
     renderConventions({
       setArtists,
       setConventionOverrides,
-      conventionLineups: { 'brighton@2027': { entries: [{ name: 'Martin Kubala', handle: 'kubalizmus', note: '' }] } },
+      conventionLineups: { 'uktta-manchester@2027': { entries: [{ name: 'Martin Kubala', handle: 'kubalizmus', note: '' }] } },
     })
 
-    const card = within(brightonCard())
+    const card = within(ukttaCard())
     fireEvent.click(card.getByRole('button', { name: /artist index/i }))
     fireEvent.click(within(card.getByTestId('lineup-row-kubalizmus')).getByRole('button', { name: /^add$/i }))
 
@@ -302,9 +316,9 @@ describe('Conventions artist index', () => {
     expect(nextArtists).toHaveLength(3)
     expect(nextArtists[2]).toMatchObject({
       id: 'kubalizmus', handle: 'kubalizmus', name: 'Martin Kubala',
-      notes: 'Spotted in the Brighton Tattoo Convention 2027 line-up.',
+      notes: 'Spotted in the UKTTA Manchester 2027 line-up.',
     })
-    expect(setConventionOverrides.mock.calls[0][0]({})['brighton@2027']).toEqual(['kubalizmus'])
+    expect(setConventionOverrides.mock.calls[0][0]({})['uktta-manchester@2027']).toEqual(['kubalizmus'])
   })
 
   it('imports a hand-off from the grabber and says what landed', () => {
@@ -346,10 +360,10 @@ describe('Conventions artist index', () => {
     const setArtists = vi.fn()
     renderConventions({
       setArtists,
-      conventionLineups: { 'brighton@2027': { entries: [{ name: 'Oscar Akermo', handle: 'oscarakermo', note: '' }] } },
+      conventionLineups: { 'uktta-manchester@2027': { entries: [{ name: 'Oscar Akermo', handle: 'oscarakermo', note: '' }] } },
     })
 
-    const card = within(brightonCard())
+    const card = within(ukttaCard())
     fireEvent.click(card.getByRole('button', { name: /artist index/i }))
     const row = within(card.getByTestId('lineup-row-oscarakermo'))
     expect(row.queryByRole('button', { name: /^add$/i })).not.toBeInTheDocument()
@@ -426,11 +440,10 @@ describe('Conventions worth the trip', () => {
   })
 
   it('says skip when the imported line-up has none of yours', () => {
-    const brighton = CONVENTIONS.find((c) => c.id === 'brighton')
     renderConventions({
-      conventionLineups: { 'brighton@2027': { entries: [{ name: 'Someone Else', handle: 'someoneelse', note: '' }] } },
+      conventionLineups: { 'uktta-manchester@2027': { entries: [{ name: 'Someone Else', handle: 'someoneelse', note: '' }] } },
     })
-    expect(cardFor(brighton).getByText('Skip it')).toBeInTheDocument()
+    expect(cardFor(uktta).getByText('Skip it')).toBeInTheDocument()
   })
 
   it('has no verdict on a past edition, where there is no trip left to make', () => {

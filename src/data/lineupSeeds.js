@@ -19,9 +19,13 @@ import { mergeLineupEntries, parseLineup } from './lineup'
 import { BIG_LONDON_2026 } from './lineups/bigLondon2026'
 import { BIG_LONDON_2026_PLAN } from './lineups/bigLondon2026Floorplan'
 import { BIG_LONDON_2026_PICKS } from './lineups/bigLondon2026Picks'
+import { TATTOO_FREEZE_2027 } from './lineups/tattooFreeze2027'
+import { BRIGHTON_2027 } from './lineups/brighton2027'
 
 export const LINEUP_SEEDS = {
   [editionKey('big-london', 2026)]: BIG_LONDON_2026,
+  [editionKey('tattoo-freeze', 2027)]: TATTOO_FREEZE_2027,
+  [editionKey('brighton', 2027)]: BRIGHTON_2027,
 }
 
 // Parsed once per seed. The raw text goes through the same strict parser a

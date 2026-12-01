@@ -34,9 +34,9 @@ const CHROME = new Set([
 // import box so the list is one tap away on the phone.
 export const LINEUP_SOURCES = {
   'big-london': 'https://www.biglondontattooshow.com/tattoo-artists/artist-list',
-  'uk-tattoo-fest': 'https://www.uktattoofest.co.uk/',
-  'london-international': 'https://www.thelondontattooconvention.com/',
-  brighton: 'https://www.brightontattoo.com/',
+  'uk-tattoo-fest': 'https://www.uktattoofest.co.uk/artists2027',
+  brighton: 'https://www.brightontattoo.com/artists',
+  'tattoo-freeze': 'https://www.tattoofreeze.com/artists',
   'uktta-manchester': 'https://uktta.co.uk/',
 }
 

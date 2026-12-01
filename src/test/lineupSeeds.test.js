@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { LINEUP_SEEDS, seedEntriesFor, mergeLineupSeeds, floorplanFor } from '../data/lineupSeeds'
 import { indexLineup, lineupCounts } from '../data/lineup'
-import { DEFAULT_ARTISTS } from '../data/artists'
+import { DEFAULT_ARTISTS, DEFAULT_STUDIOS } from '../data/artists'
+import { worthTheTrip } from '../data/worthTheTrip'
 
 describe('the shipped Big London line-up', () => {
   it('parses to the artists the show published', () => {
@@ -32,9 +33,14 @@ describe('the shipped Big London line-up', () => {
     expect(lineupCounts(indexed).saved).toBe(6)
   })
 
-  it('is only claimed for the edition that actually has one', () => {
-    expect(Object.keys(LINEUP_SEEDS)).toEqual(['big-london@2026'])
+  it('is only claimed for the editions that actually have one', () => {
+    expect(Object.keys(LINEUP_SEEDS).sort()).toEqual([
+      'big-london@2026',
+      'brighton@2027',
+      'tattoo-freeze@2027',
+    ])
     expect(seedEntriesFor('brighton@2026')).toEqual([])
+    expect(seedEntriesFor('tattoo-freeze@2026')).toEqual([])
     expect(seedEntriesFor(undefined)).toEqual([])
   })
 
@@ -46,6 +52,39 @@ describe('the shipped Big London line-up', () => {
 
   it('still answers to the bare show id, read as its 2026 edition', () => {
     expect(seedEntriesFor('big-london')).toHaveLength(466)
+  })
+})
+
+describe('the shipped 2027 line-ups', () => {
+  it('parses Brighton 2027 exhibitors and cross-references saved artists and studios', () => {
+    const entries = seedEntriesFor('brighton@2027')
+    expect(entries).toHaveLength(359)
+    expect(entries[0]).toEqual({
+      name: '33',
+      handle: '33.tattoo',
+      note: '33.tattoo, Nottingham',
+    })
+
+    const indexed = indexLineup(entries, DEFAULT_ARTISTS)
+    const mine = indexed.filter((e) => e.savedArtistId).map((e) => e.savedArtistId).sort()
+    expect(mine).toEqual(['adamblakeytattoos', 'johndarktattoo'])
+
+    const verdict = worthTheTrip({
+      distanceMiles: 95,
+      artists: DEFAULT_ARTISTS,
+      studios: DEFAULT_STUDIOS,
+      attendingIds: mine,
+      entries,
+    })
+    expect(verdict.verdict).toBe('go')
+    expect(verdict.reasons).toEqual(expect.arrayContaining(['2 of your artists, best #20']))
+    expect(floorplanFor('brighton@2027')).toBeNull()
+  })
+
+  it('parses Tattoo Freeze 2027 exhibitors while leaving no guessed floor plan', () => {
+    const entries = seedEntriesFor('tattoo-freeze@2027')
+    expect(entries).toHaveLength(134)
+    expect(floorplanFor('tattoo-freeze@2027')).toBeNull()
   })
 })
 
@@ -84,17 +123,20 @@ describe('mergeLineupSeeds', () => {
   })
 
   it('returns imported entries for a convention with no shipped list', () => {
-    const stored = { 'brighton@2027': { entries: [{ name: 'X', handle: 'x', note: '' }] } }
-    expect(mergeLineupSeeds(stored, 'brighton@2027')).toHaveLength(1)
+    const stored = { 'uk-tattoo-fest@2027': { entries: [{ name: 'X', handle: 'x', note: '' }] } }
+    expect(mergeLineupSeeds(stored, 'uk-tattoo-fest@2027')).toHaveLength(1)
   })
 
   // Imports stored before #178 were keyed by show id alone, and were all for
   // the 2026 editions — the only ones the app knew about.
   it('reads an import stored under the bare show id as the 2026 edition', () => {
-    const stored = { 'big-london': { entries: [], cleared: true }, brighton: { entries: [{ name: 'X', handle: 'x', note: '' }] } }
+    const stored = {
+      'big-london': { entries: [], cleared: true },
+      'uk-tattoo-fest': { entries: [{ name: 'X', handle: 'x', note: '' }] },
+    }
     expect(mergeLineupSeeds(stored, 'big-london@2026')).toEqual([])
-    expect(mergeLineupSeeds(stored, 'brighton@2026')).toHaveLength(1)
-    expect(mergeLineupSeeds(stored, 'brighton@2027')).toEqual([])
+    expect(mergeLineupSeeds(stored, 'uk-tattoo-fest@2026')).toHaveLength(1)
+    expect(mergeLineupSeeds(stored, 'uk-tattoo-fest@2027')).toEqual([])
   })
 })
 
