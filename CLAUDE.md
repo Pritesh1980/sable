@@ -268,7 +268,8 @@ here, so these rules bind every agent.
    (or the owner of the repo) to do.
 3. **Branch and folder names say who and what:** `claude/<slug>-<N>`, `codex/<slug>-<N>`,
    `agy/<slug>-<N>`, where N is the issue; end the worktree folder in `-<N>` too. The
-   report uses the prefix to name the agent and the number to mark the issue claimed. The
+   report uses the prefix to name the agent and the number to mark the issue claimed, if
+   that issue is open ("unverified" means GitHub couldn't be asked). The
    Codex app starts worktrees detached, so create the branch before the first commit.
 4. **Claim with a draft PR at the first commit.** Push, then `gh pr create --draft` with a
    conventional title (`pr-labels.yml` labels from it) and `Fixes #N` in the body. Until

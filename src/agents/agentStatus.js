@@ -20,7 +20,7 @@ export function parseWorktrees(porcelain) {
   for (const raw of porcelain.split('\n')) {
     const line = raw.replace(/\r$/, '')
     if (line.startsWith('worktree ')) {
-      current = { path: line.slice(9), head: null, branch: null, detached: false, prunable: false, isRoot: list.length === 0 }
+      current = { path: line.slice(9), head: null, branch: null, detached: false, prunable: false, locked: false, isRoot: list.length === 0 }
       list.push(current)
     } else if (current && line.startsWith('HEAD ')) {
       current.head = line.slice(5)
@@ -28,6 +28,8 @@ export function parseWorktrees(porcelain) {
       current.branch = line.slice(7).replace(/^refs\/heads\//, '')
     } else if (current && line === 'detached') {
       current.detached = true
+    } else if (current && (line === 'locked' || line.startsWith('locked '))) {
+      current.locked = true
     } else if (current && (line === 'prunable' || line.startsWith('prunable '))) {
       // git's word for "the folder is gone"; trust it over a stat() that a
       // sandbox can fail for a folder that exists.
@@ -49,6 +51,68 @@ export function parseStatus(porcelain) {
       path: line.slice(3).split(' -> ').pop().replace(/^"|"$/g, ''),
       staged: line[0] !== ' ' && line[0] !== '?',
     }))
+}
+
+// What a worktree can hold that removal doesn't really destroy: a rebuild brings
+// it back. Trailing slash = git calls it a folder; node_modules may be a symlink.
+const REBUILDABLE = /(?:^|\/)(?:node_modules\/?|(?:dist|dist-[^/]+|test-results|playwright-report|coverage)\/|\.DS_Store)$/
+
+/**
+ * The gitignored paths in `git status --porcelain --ignored` that removing the
+ * worktree would destroy for good. null (git failed) stays null: unknown.
+ */
+export function ignoredToKeep(porcelain) {
+  if (porcelain === null) return null
+  return parseStatus(porcelain.split('\n').filter((line) => line.startsWith('!! ')).join('\n'))
+    .map((entry) => entry.path)
+    .filter((path) => !REBUILDABLE.test(path))
+}
+
+/** The IJFW plugin's folders: never someone's uncommitted work, but removal deletes them. */
+export const pluginFolder = (path) => path === 'ijfw/' || path === '.ijfw/'
+
+/** This user's live pids from `ps -axo pid=,uid=,stat=`; null if ps failed. */
+export function parseProcesses(out, uid) {
+  if (out === null) return null
+  return out
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .filter(([, owner, stat]) => Number(owner) === uid && !stat?.startsWith('Z'))
+    .map(([pid]) => Number(pid))
+}
+
+/** Map<pid, folder> from `lsof -a -d cwd -Fpn`; null if lsof failed. */
+export function parseCwds(out) {
+  if (out === null) return null
+  const cwds = new Map()
+  let pid = null
+  for (const line of out.split('\n')) {
+    if (line[0] === 'p') pid = Number(line.slice(1))
+    else if (line[0] === 'n' && pid !== null) cwds.set(pid, line.slice(1))
+  }
+  return cwds
+}
+
+/**
+ * The folders processes run in, or null if lsof can't be believed. Its exit code
+ * is not enough: in a sandbox it can exit 0 having seen only itself. So every
+ * process of this user alive both before and after it ran must be in its output,
+ * with a readable folder.
+ */
+export function visibleCwds({ before, lsof, after }) {
+  if (!before || !lsof || !after) return null
+  const still = new Set(after)
+  const survivors = before.filter((pid) => still.has(pid))
+  const seen = (pid) => lsof.has(pid) && !lsof.get(pid).endsWith('Permission denied)')
+  return survivors.length > 0 && survivors.every(seen) ? [...lsof.values()] : null
+}
+
+/** Whether a process runs in this folder or below it; null when unknown. */
+export function isInUse(path, cwds) {
+  if (!path || !cwds) return null
+  // lsof escapes other bytes in some locales, so they can't be matched.
+  if (!/^[ -~]+$/.test(path)) return null
+  return cwds.some((cwd) => cwd === path || cwd.startsWith(`${path}/`))
 }
 
 /** Files the IJFW plugin hook rewrites in every checkout. */
@@ -115,17 +179,26 @@ function proseOnly(body) {
 }
 const FOLDER_NUMBER = /-(\d+)$/
 
-/** The issue a worktree is for: its branch's trailing -N, else its folder's. */
-function worktreeIssue({ branch, path }) {
+/** The numbers a worktree's names suggest: its branch's trailing -N, then its folder's. */
+function worktreeNumbers({ branch, path }) {
   const fromBranch = BRANCH_NUMBER.exec(branch ?? '')
-  if (fromBranch) return Number(fromBranch[1])
+  const numbers = fromBranch ? [Number(fromBranch[1])] : []
   // The Codex app nests the checkout: ~/.codex/worktrees/<name>/tattoo-app.
   const segments = path.split('/').filter(Boolean).slice(-2).reverse()
   for (const segment of segments) {
     const m = FOLDER_NUMBER.exec(segment)
-    if (m) return Number(m[1])
+    if (m) numbers.push(Number(m[1]))
   }
-  return null
+  return numbers
+}
+
+/**
+ * Open issue numbers from `gh issue list --limit <limit>`. null means unknown,
+ * which is not "none open": a full page may have been cut off.
+ */
+export function openIssueSet(issues, limit) {
+  if (!Array.isArray(issues) || issues.length >= limit) return null
+  return new Set(issues.map((issue) => issue.number))
 }
 
 /**
@@ -134,14 +207,22 @@ function worktreeIssue({ branch, path }) {
  * in-progress, or the subject of a local worktree that holds unmerged work
  * (codex's sandbox can't push, so that is sometimes the only claim there is).
  * A bare "#N" mention in a body is not a claim.
+ * A number inferred from a name may be anything (conventions-2027), so it counts
+ * only if that issue is open. `openIssues` null = unknown (GitHub unreachable):
+ * inferred claims are then kept, marked unverified. Explicit claims are never filtered.
  * Returns Map<issueNumber, string[]> of where each claim came from.
  */
-export function claimedIssues(prs, labelledIssues, worktrees = []) {
+export function claimedIssues(prs, labelledIssues, worktrees = [], openIssues = null) {
   const claims = new Map()
   const add = (issue, source) => {
     const sources = claims.get(issue) ?? []
     if (!sources.includes(source)) sources.push(source)
     claims.set(issue, sources)
+  }
+  const infer = (numbers, source, unverified) => {
+    const issue = numbers.find((n) => !openIssues || openIssues.has(n))
+    if (issue === undefined || claims.get(issue)?.includes(source)) return
+    add(issue, openIssues ? source : unverified)
   }
   for (const pr of prs) {
     const source = `${pr.isDraft ? 'draft PR' : 'PR'} #${pr.number}`
@@ -149,13 +230,13 @@ export function claimedIssues(prs, labelledIssues, worktrees = []) {
     for (const m of body.matchAll(CLOSING)) add(Number(m[1]), source)
     for (const m of (pr.title ?? '').matchAll(TITLE_REF)) add(Number(m[1]), source)
     const fromBranch = BRANCH_NUMBER.exec(pr.headRefName ?? '')
-    if (fromBranch) add(Number(fromBranch[1]), source)
+    if (fromBranch) infer([Number(fromBranch[1])], source, `${source} (unverified)`)
   }
   for (const issue of labelledIssues) add(issue.number, 'label in-progress')
   for (const wt of worktrees) {
     if (wt.isRoot || wt.mergedPr || !(wt.ahead > 0 || wt.dirty > 0)) continue
-    const issue = worktreeIssue(wt)
-    if (issue !== null) add(issue, `local worktree (${wt.tool ?? 'unknown'})`)
+    const tool = wt.tool ?? 'unknown'
+    infer(worktreeNumbers(wt), `local worktree (${tool})`, `local worktree (${tool}, unverified)`)
   }
   return claims
 }
@@ -171,12 +252,37 @@ export function mergedPrFor({ branch, head }, merged) {
   return merged.find((pr) => pr.headRefName === branch && pr.headRefOid === head)?.number ?? null
 }
 
+const MAX_LISTED = 4
+const listed = (paths) => {
+  const more = paths.length - MAX_LISTED
+  return paths.slice(0, MAX_LISTED).join(', ') + (more > 0 ? ` and ${more} more` : '')
+}
+
+/**
+ * What a finished worktree's note says: removable only if every check ran and
+ * found nothing, since removal destroys what git doesn't track. A fact that is
+ * null or missing is unknown, never clear.
+ */
+function removalNote(head, { locked, inUse, ignored, plugin }) {
+  const blockers = []
+  if (locked === true) blockers.push('locked')
+  else if (locked !== false) blockers.push("couldn't check for a lock")
+  if (inUse === true) blockers.push('a process is running in it')
+  else if (inUse !== false) blockers.push("couldn't check for running processes")
+  if (!ignored) blockers.push("couldn't check for gitignored files")
+  else if (ignored.length) blockers.push(`holds gitignored ${listed(ignored)}`)
+  if (!plugin) blockers.push("couldn't check for plugin folders")
+  else if (plugin.length) blockers.push(`holds untracked ${listed(plugin)}`)
+  return blockers.length ? `${head}, but ${blockers.join('; ')}` : `${head}: can be removed (by whoever owns it)`
+}
+
 /**
  * Plain-language notes on one worktree; an empty list means nothing to flag.
  * Fields: isRoot, branch, detached, missing, unreadable, prsKnown, ahead (commits not on origin/main),
  * behind (root only), dirty (uncommitted files), pushed (origin has the branch),
  * unpushed (commits not on origin/<branch>), pr (open PR number), mergedPr,
- * lastActivity (ms).
+ * lastActivity (ms), and what removal would destroy: locked, ignored (paths, null
+ * if unknown), plugin (untracked plugin folders), inUse (null if unknown).
  */
 export function worktreeNotes(wt, now) {
   if (wt.missing) return ['folder missing: git worktree prune clears it']
@@ -195,7 +301,7 @@ export function worktreeNotes(wt, now) {
     return [
       wt.dirty > 0
         ? `PR #${wt.mergedPr} merged, but ${plural(wt.dirty, 'uncommitted file')}`
-        : `PR #${wt.mergedPr} merged: can be removed (by whoever owns it)`,
+        : removalNote(`PR #${wt.mergedPr} merged`, wt),
     ]
   }
 
@@ -218,7 +324,7 @@ export function worktreeNotes(wt, now) {
 
   if (wt.ahead === 0) {
     if (wt.dirty === 0) {
-      notes.push('everything merged, nothing uncommitted: can be removed (by whoever owns it)')
+      notes.push(removalNote('everything merged, nothing uncommitted', wt))
     } else if (!wt.detached) {
       notes.push(`${plural(wt.dirty, 'uncommitted file')}, nothing committed: other agents cannot see it`)
     }
