@@ -10,7 +10,7 @@
 //
 //   npm run agents:status               fetches origin first
 //   npm run agents:status -- --no-fetch
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -72,7 +72,8 @@ function isPluginNoise(at, file) {
 
 const realpath = (file) => {
   try {
-    return realpathSync(file)
+    // native: the on-disk letter case, which is what lsof reports.
+    return realpathSync.native(file)
   } catch {
     return null
   }
@@ -105,9 +106,12 @@ function gather(root, prs, merged, githubOk, cwds) {
       .filter((entry) => entry.staged || !isPluginNoise(at, entry.path))
       .map((entry) => entry.path)
     // Modes are spelled out so a user's status.showUntrackedFiles can't hide anything.
-    const ignored = ignoredToKeep(
-      tryRun('git', ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal', '--ignored=traditional'], at),
+    const scan = spawnSync(
+      'git',
+      ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal', '--ignored=traditional'],
+      { cwd: at, encoding: 'utf8', timeout: 60_000 },
     )
+    const ignored = ignoredToKeep(scan.status === 0 && !scan.error ? scan.stdout : null, scan.stderr ?? '')
     // A failed count must not read as zero: zero ahead is what "can be removed" rests on.
     const aheadOut = tryRun('git', ['rev-list', '--count', 'origin/main..HEAD'], at)
     if (aheadOut === null) return done({ unreadable: true })

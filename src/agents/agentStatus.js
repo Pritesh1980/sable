@@ -60,9 +60,10 @@ const REBUILDABLE = /(?:^|\/)(?:node_modules\/?|(?:dist|dist-[^/]+|test-results|
 /**
  * The gitignored paths in `git status --porcelain --ignored` that removing the
  * worktree would destroy for good. null (git failed) stays null: unknown.
+ * So is a scan that warned, since git exits 0 after skipping a folder it can't open.
  */
-export function ignoredToKeep(porcelain) {
-  if (porcelain === null) return null
+export function ignoredToKeep(porcelain, stderr = '') {
+  if (porcelain === null || stderr.trim()) return null
   return parseStatus(porcelain.split('\n').filter((line) => line.startsWith('!! ')).join('\n'))
     .map((entry) => entry.path)
     .filter((path) => !REBUILDABLE.test(path))
@@ -220,9 +221,11 @@ export function claimedIssues(prs, labelledIssues, worktrees = [], openIssues = 
     claims.set(issue, sources)
   }
   const infer = (numbers, source, unverified) => {
-    const issue = numbers.find((n) => !openIssues || openIssues.has(n))
-    if (issue === undefined || claims.get(issue)?.includes(source)) return
-    add(issue, openIssues ? source : unverified)
+    // Unchecked, either number could be the real one, so neither may hide the other.
+    const issues = openIssues ? numbers.filter((n) => openIssues.has(n)).slice(0, 1) : numbers
+    for (const issue of issues) {
+      if (!claims.get(issue)?.includes(source)) add(issue, openIssues ? source : unverified)
+    }
   }
   for (const pr of prs) {
     const source = `${pr.isDraft ? 'draft PR' : 'PR'} #${pr.number}`

@@ -179,6 +179,11 @@ describe('claimedIssues: numbers inferred from branch and folder names', () => {
     expect(claims.get(245)).toEqual(['local worktree (codex, unverified)'])
   })
 
+  it('keeps both numbers when branch and folder disagree and neither can be checked', () => {
+    const claims = claimedIssues([], [], [{ ...worktree, path: '/r/.worktrees/radar-271' }], null)
+    expect([...claims.keys()]).toEqual([2027, 271])
+  })
+
   it('never filters an explicit claim, nor calls it unverified', () => {
     const pr = { ...conventions, title: 'x (#2027)', body: 'Fixes #8' }
     for (const open of [new Set(), null]) {
@@ -219,6 +224,8 @@ describe('ignoredToKeep', () => {
 
   it('stays unknown when git could not say', () => {
     expect(ignoredToKeep(null)).toBe(null)
+    // git exits 0 when it can't open a folder, and only says so on stderr.
+    expect(ignoredToKeep('!! dist/', "warning: could not open directory 'scratch/': Permission denied")).toBe(null)
   })
 })
 
