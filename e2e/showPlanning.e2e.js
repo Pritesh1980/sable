@@ -15,10 +15,14 @@ for (const width of [440, 320]) {
     await page.clock.setFixedTime(new Date('2026-11-20T12:00:00'))
     await openDemo(page, '/conventions')
 
-    // Nothing to go on yet, so no card has a verdict until someone is marked going.
     await expect(page.getByRole('heading', { name: 'Convention Radar' })).toBeVisible()
-    await expect(page.getByText(VERDICT)).toHaveCount(0)
+    // Seeded 2027 line-ups already give a verdict against the fictional demo
+    // gallery (none of its artists are on them); unseeded shows stay quiet
+    // until someone is marked going.
+    await expect(page.locator('#convention-tattoo-freeze').getByText('Skip it')).toBeVisible()
+    await expect(page.locator('#convention-brighton').getByText('Skip it')).toBeVisible()
     const hero = page.locator('#convention-uk-tattoo-fest')
+    await expect(hero.getByText(VERDICT)).toHaveCount(0)
     await hero.getByRole('button', { name: 'Edit' }).tap()
     await hero.getByRole('button', { name: /Mora Vane/ }).tap()
     await expect(hero.getByText('Worth the trip')).toBeVisible()
