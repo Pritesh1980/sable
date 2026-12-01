@@ -93,6 +93,25 @@ describe('Settings page', () => {
       expect(screen.getByText(/cloud-stored library syncs/i)).toBeInTheDocument()
     } finally { backend.kind = original }
   })
+
+  it('toggles the experimental Sable Copilot flag on and off per device (#189)', () => {
+    localStorage.clear()
+    renderSettings()
+    const offButton = screen.getByRole('button', { name: 'Off' })
+    const onButton = screen.getByRole('button', { name: 'On' })
+    expect(offButton).toHaveAttribute('aria-pressed', 'true')
+    expect(onButton).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('link', { name: 'Open Copilot' })).toBeNull()
+
+    fireEvent.click(onButton)
+    expect(localStorage.getItem('tattoo_copilot_enabled')).toBe('1')
+    expect(onButton).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('link', { name: 'Open Copilot' })).toHaveAttribute('href', '/copilot')
+
+    fireEvent.click(offButton)
+    expect(localStorage.getItem('tattoo_copilot_enabled')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open Copilot' })).toBeNull()
+  })
 })
 
 // #45: share-to-Sable needs a Shortcut on iOS (WebKit doesn't support share

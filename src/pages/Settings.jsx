@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { Link } from 'react-router'
 import Logo from '../components/Logo'
 import BackupPanel from '../components/BackupPanel'
 import DuplicatePhotos from '../components/DuplicatePhotos'
@@ -5,6 +7,7 @@ import { useAuth } from '../context/useAuth'
 import { useTheme } from '../context/useTheme'
 import { isIOS, getShareShortcutUrl } from '../data/platform'
 import { backend } from '../backend'
+import { readCopilotEnabled, saveCopilotEnabled } from '../data/copilotFlag'
 
 const MANAGING_ARTISTS_GUIDE_URL =
   'https://github.com/Pritesh1980/sable/blob/main/docs/02-managing-artists.md#share-from-instagram'
@@ -21,7 +24,7 @@ function Choice({ label, value, options, onPick }) {
             type="button"
             aria-pressed={value === id}
             onClick={() => { if (value !== id) onPick() }}
-            className={`px-4 min-h-11 text-sm font-body transition-colors ${value === id ? 'bg-ink-muted text-cream' : 'text-cream-muted hover:text-cream'}`}
+            className={`px-4 min-h-11 min-w-11 text-sm font-body transition-colors ${value === id ? 'bg-ink-muted text-cream' : 'text-cream-muted hover:text-cream'}`}
           >
             {name}
           </button>
@@ -31,11 +34,23 @@ function Choice({ label, value, options, onPick }) {
   )
 }
 
-export default function Settings({ artists, setArtists, ideas, setIdeas, boards, setBoards, concepts, setConcepts, saved, setSaved, favourites, setFavourites, conventionOverrides, setConventionOverrides, onExportBackup }) {
+export default function Settings({ artists, setArtists, ideas, setIdeas, boards, setBoards, concepts, setConcepts, saved, setSaved, favourites, setFavourites, conventionOverrides, setConventionOverrides, onExportBackup, copilotEnabled, onToggleCopilot }) {
   const auth = useAuth()
   const { fontSize, toggleFont } = useTheme()
   const onIOS = isIOS()
   const shortcutUrl = onIOS ? getShareShortcutUrl() : ''
+  const [localCopilot, setLocalCopilot] = useState(readCopilotEnabled)
+  const isCopilotOn = copilotEnabled !== undefined ? Boolean(copilotEnabled) : localCopilot
+
+  function handleToggleCopilot() {
+    const next = !isCopilotOn
+    if (onToggleCopilot) {
+      onToggleCopilot(next)
+    } else {
+      saveCopilotEnabled(next)
+      setLocalCopilot(next)
+    }
+  }
 
   return (
     <div className="min-h-screen bg-ink-black max-w-5xl mx-auto px-4 md:px-8 pt-safe-top pb-24">
@@ -136,12 +151,35 @@ export default function Settings({ artists, setArtists, ideas, setIdeas, boards,
       />
 
       {/* Appearance (#220): these were unlabelled chips at the end of the nav. */}
-      <div className="bg-ink-card border border-ink-border rounded-xs p-4">
+      <div className="bg-ink-card border border-ink-border rounded-xs p-4 mb-8">
         <p className="text-xs font-mono text-cream-muted tracking-widest uppercase mb-3">Appearance</p>
         <Choice label="Text size" value={fontSize} onPick={toggleFont} options={[['normal', 'Normal'], ['large', 'Large']]} />
         <p className="text-cream-muted/90 text-xs font-body leading-relaxed mt-1">
           Text size is per-device and doesn't sync.
         </p>
+      </div>
+
+      {/* Experimental (#189): opt-in read-only Q&A flag, device-local only. */}
+      <div className="bg-ink-card border border-ink-border rounded-xs p-4">
+        <p className="text-xs font-mono text-cream-muted tracking-widest uppercase mb-3">Experimental</p>
+        <Choice
+          label="Sable Copilot"
+          value={isCopilotOn ? 'on' : 'off'}
+          options={[['off', 'Off'], ['on', 'On']]}
+          onPick={handleToggleCopilot}
+        />
+        <p className="text-cream-muted/90 text-xs font-body leading-relaxed mt-1">
+          Read-only Q&amp;A across artists, ideas, shows and guest spots with your Gemini key.
+          Sends minimal text metadata only — never free-text notes or photos. On-device switch only — not synced.
+        </p>
+        {isCopilotOn && (
+          <Link
+            to="/copilot"
+            className="inline-flex items-center min-h-11 min-w-11 px-4 mt-3 border border-accent/40 hover:border-accent text-accent hover:text-cream text-sm font-body rounded-xs transition-colors"
+          >
+            Open Copilot
+          </Link>
+        )}
       </div>
     </div>
   )

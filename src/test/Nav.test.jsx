@@ -113,4 +113,22 @@ describe('Nav', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1)
     expect(screen.queryByTitle(/font size|switch to|sign out/i)).toBeNull()
   })
+
+  it('surfaces Copilot under More → Find only when enabled (#189)', () => {
+    const { unmount } = renderNav()
+    openMore()
+    expect(screen.queryByRole('link', { name: /Copilot/i })).toBeNull()
+    unmount()
+
+    render(
+      <MemoryRouter initialEntries={['/copilot']}>
+        <Nav copilotEnabled />
+      </MemoryRouter>
+    )
+    const more = screen.getByRole('button', { name: 'More' })
+    expect(more).toHaveAttribute('data-current', 'true')
+    fireEvent.click(more)
+    const findGroup = within(screen.getByRole('dialog', { name: 'More' })).getByRole('group', { name: 'Find' })
+    expect(within(findGroup).getByRole('link', { name: /Copilot/ })).toHaveAttribute('href', '/copilot')
+  })
 })
