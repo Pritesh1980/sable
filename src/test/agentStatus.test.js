@@ -179,6 +179,12 @@ describe('claimedIssues: numbers inferred from branch and folder names', () => {
     expect(claims.get(245)).toEqual(['local worktree (codex, unverified)'])
   })
 
+  // The folder above matters only when the worktree's own has no number (Codex's layout).
+  it('never takes a number from the folder above one that has its own', () => {
+    const wt = { ...worktree, path: '/code/sable-12/conventions-2027' }
+    expect(claimedIssues([], [], [wt], new Set([12])).size).toBe(0)
+  })
+
   it('keeps both numbers when branch and folder disagree and neither can be checked', () => {
     const claims = claimedIssues([], [], [{ ...worktree, path: '/r/.worktrees/radar-271' }], null)
     expect([...claims.keys()]).toEqual([2027, 271])
@@ -270,6 +276,10 @@ describe('finding the processes in a worktree', () => {
   it('is unknown when a folder could not be read', () => {
     const denied = parseCwds('p10\nfcwd\nn/proc/10/cwd (readlink: Permission denied)')
     expect(visibleCwds({ before: [10], lsof: denied, after: [10] })).toBe(null)
+    for (const name of ['', '(unknown)', '/proc/10/cwd (readlink: Operation not permitted)']) {
+      expect(visibleCwds({ before: [10], lsof: new Map([[10, name]]), after: [10] })).toBe(null)
+    }
+    expect(visibleCwds({ before: [10], lsof: new Map([[10, '/r/copy (1)']]), after: [10] })).toEqual(['/r/copy (1)'])
   })
 
   it('matches on a path boundary, so foo is not foo-2', () => {
@@ -304,10 +314,14 @@ describe.each([
     ['gitignored files', { ignored: ['.superpowers/', '.env.local'] }, 'holds gitignored .superpowers/, .env.local'],
     ['untracked plugin folders', { plugin: ['ijfw/'] }, 'holds untracked ijfw/'],
     ['a process', { inUse: true }, 'a process is running in it'],
-    ['ignored files unknown', { ignored: null }, "couldn't check for gitignored files"],
     ['processes unknown', { inUse: null }, "couldn't check for running processes"],
   ])('says what is in the way: %s', (_name, extra, text) => {
     expect(note(extra)).toEqual([`${head}, but ${text}`])
+  })
+
+  // git may have skipped a folder, so "nothing uncommitted" isn't known either.
+  it("doesn't vouch for uncommitted files when the ignored scan failed", () => {
+    expect(note({ ignored: null })).toEqual([`${head.split(',')[0]}, but couldn't check every file`])
   })
 
   it.each(['locked', 'ignored', 'plugin', 'inUse'])('reads a missing %s fact as unknown', (key) => {

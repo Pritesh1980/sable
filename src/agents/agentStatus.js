@@ -104,7 +104,10 @@ export function visibleCwds({ before, lsof, after }) {
   if (!before || !lsof || !after) return null
   const still = new Set(after)
   const survivors = before.filter((pid) => still.has(pid))
-  const seen = (pid) => lsof.has(pid) && !lsof.get(pid).endsWith('Permission denied)')
+  const seen = (pid) => {
+    const cwd = lsof.get(pid)
+    return cwd !== undefined && cwd.startsWith('/') && !/ \((?:readlink|stat): [^)]*\)$/.test(cwd)
+  }
   return survivors.length > 0 && survivors.every(seen) ? [...lsof.values()] : null
 }
 
@@ -188,7 +191,10 @@ function worktreeNumbers({ branch, path }) {
   const segments = path.split('/').filter(Boolean).slice(-2).reverse()
   for (const segment of segments) {
     const m = FOLDER_NUMBER.exec(segment)
-    if (m) numbers.push(Number(m[1]))
+    if (m) {
+      numbers.push(Number(m[1]))
+      break
+    }
   }
   return numbers
 }
@@ -272,7 +278,7 @@ function removalNote(head, { locked, inUse, ignored, plugin }) {
   else if (locked !== false) blockers.push("couldn't check for a lock")
   if (inUse === true) blockers.push('a process is running in it')
   else if (inUse !== false) blockers.push("couldn't check for running processes")
-  if (!ignored) blockers.push("couldn't check for gitignored files")
+  if (!ignored) blockers.push("couldn't check every file")
   else if (ignored.length) blockers.push(`holds gitignored ${listed(ignored)}`)
   if (!plugin) blockers.push("couldn't check for plugin folders")
   else if (plugin.length) blockers.push(`holds untracked ${listed(plugin)}`)
@@ -327,7 +333,7 @@ export function worktreeNotes(wt, now) {
 
   if (wt.ahead === 0) {
     if (wt.dirty === 0) {
-      notes.push(removalNote('everything merged, nothing uncommitted', wt))
+      notes.push(removalNote(wt.ignored ? 'everything merged, nothing uncommitted' : 'everything merged', wt))
     } else if (!wt.detached) {
       notes.push(`${plural(wt.dirty, 'uncommitted file')}, nothing committed: other agents cannot see it`)
     }
