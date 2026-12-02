@@ -15,8 +15,9 @@ export default defineConfig({
     { name: 'refinement-demo', use: { ...phone, baseURL: 'http://localhost:4183' }, testMatch: '**/*.manual.e2e.js' },
   ],
   webServer: [
-    { command: 'npm run build -- --config vite.refinement.config.js --outDir dist-refinement && npx vite preview --config vite.refinement.config.js --outDir dist-refinement --port 4181 --strictPort', url: 'http://localhost:4181', env: { ...privateEnv, VITE_BASE: '/' }, timeout: 180_000 },
-    { command: 'npm run build -- --config vite.refinement.config.js --outDir dist-refinement-subpath && npx vite preview --config vite.refinement.config.js --outDir dist-refinement-subpath --port 4182 --strictPort', url: 'http://localhost:4182/sable/', env: { ...privateEnv, VITE_BASE: '/sable/' }, timeout: 180_000 },
-    { command: 'npm run build -- --outDir dist-refinement-demo && npx vite preview --outDir dist-refinement-demo --port 4183 --strictPort', url: 'http://localhost:4183', env: { ...offline, VITE_AUTH_BACKEND: 'local', VITE_PRIVATE_OWNER_ID: '', VITE_AI_RELAY_URL: '', VITE_BASE: '/' }, timeout: 180_000 },
+    // Vite 8.4+ blocks concurrent preview servers for the same project unless --bypass-lock is passed.
+    { command: 'npm run build -- --config vite.refinement.config.js --outDir dist-refinement && npx vite preview --config vite.refinement.config.js --outDir dist-refinement --port 4181 --strictPort --bypass-lock', url: 'http://localhost:4181', env: { ...privateEnv, VITE_BASE: '/' }, timeout: 180_000 },
+    { command: 'npm run build -- --config vite.refinement.config.js --outDir dist-refinement-subpath && npx vite preview --config vite.refinement.config.js --outDir dist-refinement-subpath --port 4182 --strictPort --bypass-lock', url: 'http://localhost:4182/sable/', env: { ...privateEnv, VITE_BASE: '/sable/' }, timeout: 180_000 },
+    { command: 'npm run build -- --outDir dist-refinement-demo && npx vite preview --outDir dist-refinement-demo --port 4183 --strictPort --bypass-lock', url: 'http://localhost:4183', env: { ...offline, VITE_AUTH_BACKEND: 'local', VITE_PRIVATE_OWNER_ID: '', VITE_AI_RELAY_URL: '', VITE_BASE: '/' }, timeout: 180_000 },
   ],
 })
