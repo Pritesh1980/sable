@@ -69,7 +69,8 @@ The disk fills up mostly from outside this repo, but every worktree adds its own
 `git fetch` (it can't write `FETCH_HEAD`).
 
 - **Fix:** run `df -h /` first. Remove worktrees whose PR has merged (`npm run agents:status`
-  marks them "can be removed"), but only your own; ask the owner before deleting anything
+  marks them "can be removed"; if it says what's in the way instead, such as gitignored
+  files or a running process, deal with that first), but only your own; ask the owner before deleting anything
   else. A new worktree under `.worktrees/` can share the root's packages when the lockfile
   matches main: `ln -s ../../node_modules node_modules`.
 

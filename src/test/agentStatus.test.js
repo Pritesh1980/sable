@@ -11,6 +11,13 @@ import {
   mergedPrFor,
   parseStatus,
   stripPluginBlocks,
+  openIssueSet,
+  ignoredToKeep,
+  pluginFolder,
+  parseProcesses,
+  parseCwds,
+  visibleCwds,
+  isInUse,
   STALE_DAYS,
 } from '../agents/agentStatus'
 
@@ -59,7 +66,14 @@ describe('parseWorktrees', () => {
 
   it('tolerates a missing trailing blank line and CRLF', () => {
     const list = parseWorktrees('worktree /a\r\nHEAD 111\r\nbranch refs/heads/x')
-    expect(list).toEqual([{ path: '/a', head: '111', branch: 'x', detached: false, prunable: false, isRoot: true }])
+    expect(list).toEqual([{ path: '/a', head: '111', branch: 'x', detached: false, prunable: false, locked: false, isRoot: true }])
+  })
+})
+
+describe('parseWorktrees: locks', () => {
+  it('reads a lock with or without a reason, and only on the worktree that has it', () => {
+    expect(parseWorktrees(PORCELAIN).map((wt) => wt.locked)).toEqual([false, false, true, false])
+    expect(parseWorktrees('worktree /a\nHEAD 1\nlocked agent running')[0].locked).toBe(true)
   })
 })
 
@@ -86,7 +100,7 @@ describe('claimedIssues', () => {
       { number: 252, isDraft: false, headRefName: 'claude/agent-coordination', title: 'docs: agent coordination (#260)', body: 'closes #261, resolves #262' },
     ]
     const labelled = [{ number: 194, title: 'Blender: render demo imagery' }]
-    const claims = claimedIssues(prs, labelled)
+    const claims = claimedIssues(prs, labelled, [], new Set([245]))
     expect([...claims.keys()].sort((a, b) => a - b)).toEqual([194, 245, 260, 261, 262])
     expect(claims.get(245)).toEqual(['draft PR #251'])
     expect(claims.get(261)).toEqual(['PR #252'])
@@ -103,7 +117,7 @@ describe('claimedIssues', () => {
       { tool: null, branch: 'feat/blender-relief-prep-193', path: '/r/.worktrees/blender-193', ahead: 0, dirty: 0 },
       { tool: 'codex', branch: 'codex/calendar-export-90', path: '/h/.codex/worktrees/calendar-export/tattoo-app', ahead: 3, dirty: 0, mergedPr: 91 },
     ]
-    const claims = claimedIssues([], [], worktrees)
+    const claims = claimedIssues([], [], worktrees, new Set([186, 193, 245, 90]))
     expect([...claims.keys()].sort((a, b) => a - b)).toEqual([186, 245])
     expect(claims.get(245)).toEqual(['local worktree (codex)'])
     expect(claims.get(186)).toEqual(['local worktree (claude)'])
@@ -112,7 +126,7 @@ describe('claimedIssues', () => {
   it('lists a worktree alongside the PR that claims the same issue', () => {
     const prs = [{ number: 251, isDraft: true, headRefName: 'codex/placement-picker-245', title: 't', body: '' }]
     const worktrees = [{ tool: 'codex', branch: 'codex/placement-picker-245', path: '/h/.codex/worktrees/p/tattoo-app', ahead: 1, dirty: 0 }]
-    expect(claimedIssues(prs, [], worktrees).get(245)).toEqual(['draft PR #251', 'local worktree (codex)'])
+    expect(claimedIssues(prs, [], worktrees, new Set([245])).get(245)).toEqual(['draft PR #251', 'local worktree (codex)'])
   })
 
   // A template's example or a quoted snippet is not a claim.
@@ -133,8 +147,195 @@ describe('claimedIssues', () => {
   })
 })
 
+// `agy/conventions-2027` (PR #265) made the report claim an issue #2027.
+describe('claimedIssues: numbers inferred from branch and folder names', () => {
+  const conventions = { number: 265, isDraft: false, headRefName: 'agy/conventions-2027', title: 'data(radar): 2027 dates', body: '' }
+  const worktree = { tool: 'antigravity', branch: 'agy/conventions-2027', path: '/r/.worktrees/conventions-2027', ahead: 1, dirty: 0 }
+  const codex = { tool: 'codex', branch: null, path: '/h/.codex/worktrees/placement-picker-245/tattoo-app', ahead: 0, dirty: 27 }
+
+  it('drops a trailing number that is not an open issue', () => {
+    expect(claimedIssues([conventions], [], [worktree, codex], new Set([271])).size).toBe(0)
+  })
+
+  it('drops them all when GitHub says no issue is open', () => {
+    expect(claimedIssues([conventions], [], [worktree], new Set()).size).toBe(0)
+  })
+
+  it('keeps one that is open, from the branch or the folder', () => {
+    const claims = claimedIssues([conventions], [], [worktree, codex], new Set([2027, 245]))
+    expect(claims.get(2027)).toEqual(['PR #265', 'local worktree (antigravity)'])
+    expect(claims.get(245)).toEqual(['local worktree (codex)'])
+  })
+
+  it('tries the folder when the branch number is not an open issue', () => {
+    const wt = { ...worktree, path: '/r/.worktrees/radar-271' }
+    expect([...claimedIssues([], [], [wt], new Set([271])).keys()]).toEqual([271])
+  })
+
+  // null is "couldn't ask". codex's sandbox would otherwise see nothing claimed.
+  it('keeps them, marked unverified, when the open issues are unknown', () => {
+    const claims = claimedIssues([conventions], [], [codex], null)
+    expect(claims.get(2027)).toEqual(['PR #265 (unverified)'])
+    expect(claims.get(245)).toEqual(['local worktree (codex, unverified)'])
+  })
+
+  // The folder above matters only when the worktree's own has no number (Codex's layout).
+  it('never takes a number from the folder above one that has its own', () => {
+    const wt = { ...worktree, path: '/code/sable-12/conventions-2027' }
+    expect(claimedIssues([], [], [wt], new Set([12])).size).toBe(0)
+  })
+
+  it('keeps both numbers when branch and folder disagree and neither can be checked', () => {
+    const claims = claimedIssues([], [], [{ ...worktree, path: '/r/.worktrees/radar-271' }], null)
+    expect([...claims.keys()]).toEqual([2027, 271])
+  })
+
+  it('never filters an explicit claim, nor calls it unverified', () => {
+    const pr = { ...conventions, title: 'x (#2027)', body: 'Fixes #8' }
+    for (const open of [new Set(), null]) {
+      const claims = claimedIssues([pr], [{ number: 9 }], [], open)
+      expect([...claims.entries()]).toEqual([[8, ['PR #265']], [2027, ['PR #265']], [9, ['label in-progress']]])
+    }
+  })
+})
+
+describe('openIssueSet', () => {
+  it('collects the numbers', () => {
+    expect(openIssueSet([{ number: 5 }, { number: 6 }], 1000)).toEqual(new Set([5, 6]))
+    expect(openIssueSet([], 1000)).toEqual(new Set())
+  })
+
+  it('is unknown when the list may have been cut off, or is not a list', () => {
+    expect(openIssueSet([{ number: 5 }, { number: 6 }], 2)).toBe(null)
+    expect(openIssueSet(null, 2)).toBe(null)
+  })
+})
+
+describe('ignoredToKeep', () => {
+  it('ignores only what can be rebuilt, as a folder or a node_modules symlink', () => {
+    const out = ['!! node_modules/', '!! server/node_modules/', '!! dist/', '!! dist-sable/', '!! dist-refinement-x/', '!! test-results/', '!! playwright-report/', '!! coverage/', '!! .DS_Store', '!! docs/.DS_Store']
+    expect(ignoredToKeep(out.join('\n'))).toEqual([])
+    expect(ignoredToKeep('!! node_modules')).toEqual([])
+    expect(ignoredToKeep('')).toEqual([])
+  })
+
+  it('counts everything else, env files and lookalikes included', () => {
+    const kept = ['.env', '.env.local', '.superpowers/', '.ijfw/', 'ijfw/', '.claude/memory/', 'distances/', 'dist.local', 'dist', 'coverage.log', 'artifacts/']
+    expect(ignoredToKeep(kept.map((k) => `!! ${k}`).join('\n'))).toEqual(kept)
+  })
+
+  it('skips entries that are not ignored, and unquotes names', () => {
+    expect(ignoredToKeep(' M src/x.js\n?? new.js\n!! "my notes/"')).toEqual(['my notes/'])
+  })
+
+  it('stays unknown when git could not say', () => {
+    expect(ignoredToKeep(null)).toBe(null)
+    // git exits 0 when it can't open a folder, and only says so on stderr.
+    expect(ignoredToKeep('!! dist/', "warning: could not open directory 'scratch/': Permission denied")).toBe(null)
+  })
+})
+
+// Not gitignored on older bases, and not anyone's uncommitted work, but removal
+// deletes them all the same.
+describe('pluginFolder', () => {
+  it('names the IJFW folders only', () => {
+    expect(['ijfw/', '.ijfw/', 'ijfw/x.md', 'AGENTS.md'].map(pluginFolder)).toEqual([true, true, false, false])
+  })
+})
+
+describe('finding the processes in a worktree', () => {
+  const ps = (...rows) => rows.join('\n')
+  const before = ps('  10   501 Ss', '  20   501 S+', '  30     0 Ss', '  40   501 Z')
+  const lsof = 'p10\nfcwd\nn/r/.worktrees/foo-2\np20\nfcwd\nn/'
+
+  it('reads this user\'s live processes from ps, leaving out zombies and other users', () => {
+    expect(parseProcesses(before, 501)).toEqual([10, 20])
+    expect(parseProcesses(null, 501)).toBe(null)
+  })
+
+  it('reads pids and folders from lsof', () => {
+    expect(parseCwds(lsof)).toEqual(new Map([[10, '/r/.worktrees/foo-2'], [20, '/']]))
+    expect(parseCwds(null)).toBe(null)
+  })
+
+  it('believes lsof when it shows every process alive before and after it', () => {
+    expect(visibleCwds({ before: [10, 20, 99], lsof: parseCwds(lsof), after: [10, 20, 77] })).toEqual(['/r/.worktrees/foo-2', '/'])
+  })
+
+  // Seen under sandbox-exec: lsof exits 0 but lists only the caller.
+  it('is unknown when lsof hid a live process, or any part failed', () => {
+    const cwds = parseCwds(lsof)
+    expect(visibleCwds({ before: [10, 20, 30], lsof: cwds, after: [10, 20, 30] })).toBe(null)
+    expect(visibleCwds({ before: null, lsof: cwds, after: [10] })).toBe(null)
+    expect(visibleCwds({ before: [10], lsof: null, after: [10] })).toBe(null)
+    expect(visibleCwds({ before: [10], lsof: cwds, after: null })).toBe(null)
+    expect(visibleCwds({ before: [], lsof: cwds, after: [] })).toBe(null)
+  })
+
+  // Linux lsof prints this instead of failing when it may not read the link.
+  it('is unknown when a folder could not be read', () => {
+    const denied = parseCwds('p10\nfcwd\nn/proc/10/cwd (readlink: Permission denied)')
+    expect(visibleCwds({ before: [10], lsof: denied, after: [10] })).toBe(null)
+    for (const name of ['', '(unknown)', '/proc/10/cwd (readlink: Operation not permitted)']) {
+      expect(visibleCwds({ before: [10], lsof: new Map([[10, name]]), after: [10] })).toBe(null)
+    }
+    expect(visibleCwds({ before: [10], lsof: new Map([[10, '/r/copy (1)']]), after: [10] })).toEqual(['/r/copy (1)'])
+  })
+
+  it('matches on a path boundary, so foo is not foo-2', () => {
+    const cwds = ['/r/.worktrees/foo-2']
+    expect(isInUse('/r/.worktrees/foo', cwds)).toBe(false)
+    expect(isInUse('/r/.worktrees/foo-2', cwds)).toBe(true)
+    expect(isInUse('/r/.worktrees/foo', ['/r/.worktrees/foo/src'])).toBe(true)
+    expect(isInUse('/r/.worktrees/foo', ['/r'])).toBe(false)
+    expect(isInUse('/r/.worktrees/foo', null)).toBe(null)
+    expect(isInUse(null, cwds)).toBe(null)
+  })
+
+  // lsof escapes these bytes outside a UTF-8 locale, so a match would be missed.
+  it('is unknown for a path lsof may have escaped', () => {
+    expect(isInUse('/r/.worktrees/café', ['/r/.worktrees/caf\\xc3\\xa9'])).toBe(null)
+  })
+})
+
+describe.each([
+  ['everything merged', 'everything merged, nothing uncommitted', { ahead: 0 }],
+  ['squash-merged PR', 'PR #243 merged', { ahead: 4, mergedPr: 243 }],
+])('worktreeNotes: what stands in the way of removal (%s)', (_, head, facts) => {
+  const clear = { isRoot: false, branch: 'codex/x', detached: false, dirty: 0, pushed: false, unpushed: 0, pr: null, lastActivity: NOW, locked: false, ignored: [], plugin: [], inUse: false, ...facts }
+  const note = (extra) => worktreeNotes({ ...clear, ...extra }, NOW)
+
+  it('is removable only when every check ran and found nothing', () => {
+    expect(note({})).toEqual([`${head}: can be removed (by whoever owns it)`])
+  })
+
+  it.each([
+    ['locked', { locked: true }, 'locked'],
+    ['gitignored files', { ignored: ['.superpowers/', '.env.local'] }, 'holds gitignored .superpowers/, .env.local'],
+    ['untracked plugin folders', { plugin: ['ijfw/'] }, 'holds untracked ijfw/'],
+    ['a process', { inUse: true }, 'a process is running in it'],
+    ['processes unknown', { inUse: null }, "couldn't check for running processes"],
+  ])('says what is in the way: %s', (_name, extra, text) => {
+    expect(note(extra)).toEqual([`${head}, but ${text}`])
+  })
+
+  // git may have skipped a folder, so "nothing uncommitted" isn't known either.
+  it("doesn't vouch for uncommitted files when the ignored scan failed", () => {
+    expect(note({ ignored: null })).toEqual([`${head.split(',')[0]}, but couldn't check every file`])
+  })
+
+  it.each(['locked', 'ignored', 'plugin', 'inUse'])('reads a missing %s fact as unknown', (key) => {
+    expect(note({ [key]: undefined }).some((n) => n.includes('can be removed'))).toBe(false)
+  })
+
+  it('lists several at once, shortening a long list of files', () => {
+    expect(note({ locked: true, inUse: true, ignored: ['a', 'b', 'c', 'd', 'e', 'f'] }))
+      .toEqual([`${head}, but locked; a process is running in it; holds gitignored a, b, c, d and 2 more`])
+  })
+})
+
 describe('worktreeNotes', () => {
-  const base = { isRoot: false, branch: 'codex/x', detached: false, ahead: 1, dirty: 0, pushed: true, unpushed: 0, pr: 12, behind: 0, lastActivity: NOW }
+  const base = { isRoot: false, branch: 'codex/x', detached: false, ahead: 1, dirty: 0, pushed: true, unpushed: 0, pr: 12, behind: 0, lastActivity: NOW, locked: false, ignored: [], plugin: [], inUse: false }
 
   it('says nothing about a pushed branch with a PR and recent activity', () => {
     expect(worktreeNotes(base, NOW)).toEqual([])
@@ -272,8 +473,9 @@ describe('formatReport', () => {
   })
 
   it('marks PRs unknown and claims partial when GitHub was unreachable', () => {
-    const offline = formatReport({ now: NOW, home: '/h', prs: [], claims: new Map([[245, ['local worktree (codex)']]]), worktrees: [], warnings: ['GitHub unreachable'], githubOk: false })
+    const offline = formatReport({ now: NOW, home: '/h', prs: [], claims: new Map([[245, ['local worktree (codex, unverified)']]]), worktrees: [], warnings: ['GitHub unreachable'], githubOk: false })
     expect(offline).toContain('Claimed issues (local worktrees only: GitHub unreachable)')
+    expect(offline).toContain('unverified')
     expect(offline).toMatch(/Open PRs\n\s+unknown: GitHub unreachable/)
   })
 

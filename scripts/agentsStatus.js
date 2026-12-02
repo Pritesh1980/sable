@@ -10,8 +10,8 @@
 //
 //   npm run agents:status               fetches origin first
 //   npm run agents:status -- --no-fetch
-import { execFileSync } from 'node:child_process'
-import { readFileSync, statSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import {
@@ -23,6 +23,13 @@ import {
   mergedPrFor,
   parseStatus,
   stripPluginBlocks,
+  openIssueSet,
+  ignoredToKeep,
+  pluginFolder,
+  parseProcesses,
+  parseCwds,
+  visibleCwds,
+  isInUse,
   PLUGIN_TOUCHED,
 } from '../src/agents/agentStatus.js'
 
@@ -52,7 +59,7 @@ const mtime = (file) => {
 // file whose only change is its blocks is not anyone's work. Untracked ijfw/
 // folders (gitignored on main, not on older bases) are the same plugin.
 function isPluginNoise(at, file) {
-  if (file === 'ijfw/' || file === '.ijfw/') return true
+  if (pluginFolder(file)) return true
   if (!PLUGIN_TOUCHED.includes(file)) return false
   const committed = tryRun('git', ['show', `HEAD:${file}`], at)
   if (committed === null) return false
@@ -63,7 +70,27 @@ function isPluginNoise(at, file) {
   }
 }
 
-function gather(root, prs, merged, githubOk) {
+const realpath = (file) => {
+  try {
+    // native: the on-disk letter case, which is what lsof reports.
+    return realpathSync.native(file)
+  } catch {
+    return null
+  }
+}
+
+// Where this user's processes are running, or null if that can't be trusted.
+function processFolders() {
+  const ps = () => parseProcesses(tryRun('ps', ['-axo', 'pid=,uid=,stat=']), process.getuid?.())
+  const before = ps()
+  const lsof = parseCwds(tryRun('lsof', ['-a', '-d', 'cwd', '-Fpn'], '/'))
+  return visibleCwds({ before, lsof, after: ps() })
+}
+
+// More than Sable will ever have open; a full page reads as unknown.
+const ISSUE_LIMIT = 1000
+
+function gather(root, prs, merged, githubOk, cwds) {
   const porcelain = run('git', ['worktree', 'list', '--porcelain'], root)
   return parseWorktrees(porcelain).map((wt) => {
     const tool = toolFor(wt)
@@ -71,12 +98,20 @@ function gather(root, prs, merged, githubOk) {
     if (wt.prunable) return done({ missing: true })
 
     const at = wt.path
-    const status = wt.isRoot ? '' : tryRun('git', ['status', '--porcelain'], at)
+    const status = wt.isRoot ? '' : tryRun('git', ['status', '--porcelain', '--untracked-files=normal'], at)
     if (status === null) return done({ unreadable: true })
     // A staged change is never the hook's doing, so only unstaged files can be noise.
-    const files = parseStatus(status)
+    const entries = parseStatus(status)
+    const files = entries
       .filter((entry) => entry.staged || !isPluginNoise(at, entry.path))
       .map((entry) => entry.path)
+    // Modes are spelled out so a user's status.showUntrackedFiles can't hide anything.
+    const scan = spawnSync(
+      'git',
+      ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal', '--ignored=traditional'],
+      { cwd: at, encoding: 'utf8', timeout: 60_000 },
+    )
+    const ignored = ignoredToKeep(scan.status === 0 && !scan.error ? scan.stdout : null, scan.stderr ?? '')
     // A failed count must not read as zero: zero ahead is what "can be removed" rests on.
     const aheadOut = tryRun('git', ['rev-list', '--count', 'origin/main..HEAD'], at)
     if (aheadOut === null) return done({ unreadable: true })
@@ -91,6 +126,9 @@ function gather(root, prs, merged, githubOk) {
     const facts = {
       ...wt,
       dirty: files.length,
+      ignored,
+      plugin: entries.map((entry) => entry.path).filter(pluginFolder),
+      inUse: isInUse(realpath(at), cwds),
       ahead,
       behind,
       pushed,
@@ -128,8 +166,23 @@ function main() {
     )
   }
 
-  const worktrees = gather(root, prs, merged, githubOk)
-  const claims = claimedIssues(prs, labelled, worktrees)
+  // Asked apart from the rest so a failure here costs only the check. null = unknown.
+  let openIssues = null
+  if (githubOk) {
+    try {
+      const issues = JSON.parse(run('gh', ['issue', 'list', '--state', 'open', '--limit', String(ISSUE_LIMIT), '--json', 'number'], root))
+      openIssues = openIssueSet(issues, ISSUE_LIMIT)
+    } catch {
+      // stays unknown
+    }
+    if (!openIssues) warnings.push("couldn't list the open issues")
+  }
+  if (!openIssues) {
+    warnings.push('claims marked unverified come from a branch or folder name alone: the number may not be an open issue')
+  }
+
+  const worktrees = gather(root, prs, merged, githubOk, processFolders())
+  const claims = claimedIssues(prs, labelled, worktrees, openIssues)
   console.log(formatReport({ now: Date.now(), home: homedir(), prs, claims, worktrees, warnings, githubOk }))
 }
 
