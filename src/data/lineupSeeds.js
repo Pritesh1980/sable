@@ -2,10 +2,10 @@
 //
 // The artist index normally starts empty and is filled by import — the show's
 // list is someone else's data and is re-importable in seconds, which is why
-// stored line-ups are device-local rather than synced. Big London 2026 is the
-// exception: the owner had the published exhibitor list to hand, and having it
-// already there (with booth numbers) is the difference between planning the
-// show and doing data entry the night before.
+// stored line-ups are device-local rather than synced. Shipped snapshots (Big
+// London 2026 with booth numbers, plus early 2027 rosters for Tattoo Freeze and
+// Brighton) are the exceptions so planning starts populated rather than with
+// late-night data entry.
 //
 // A seed is a floor, not a fixture. Whatever the user imports merges on top and
 // wins on conflicts, so a later, fuller line-up corrects a booth number rather
@@ -19,9 +19,29 @@ import { mergeLineupEntries, parseLineup } from './lineup'
 import { BIG_LONDON_2026 } from './lineups/bigLondon2026'
 import { BIG_LONDON_2026_PLAN } from './lineups/bigLondon2026Floorplan'
 import { BIG_LONDON_2026_PICKS } from './lineups/bigLondon2026Picks'
+import { TATTOO_FREEZE_2027 } from './lineups/tattooFreeze2027'
+import { BRIGHTON_2027 } from './lineups/brighton2027'
 
 export const LINEUP_SEEDS = {
   [editionKey('big-london', 2026)]: BIG_LONDON_2026,
+  [editionKey('tattoo-freeze', 2027)]: TATTOO_FREEZE_2027,
+  [editionKey('brighton', 2027)]: BRIGHTON_2027,
+}
+
+export const PROVISIONAL_SEEDS = new Set([
+  editionKey('tattoo-freeze', 2027),
+  editionKey('brighton', 2027),
+])
+
+// True while the displayed list comes solely from an early, partial shipped
+// snapshot (bookings still open) and the user hasn't imported a newer list
+// on top or cleared it.
+export function isProvisionalLineup(stored = {}, key) {
+  const at = normaliseEditionKey(key)
+  if (!PROVISIONAL_SEEDS.has(at)) return false
+  const record = migrateEditionMap(stored)[at]
+  if (record?.cleared) return false
+  return !(record?.entries?.length > 0)
 }
 
 // Parsed once per seed. The raw text goes through the same strict parser a

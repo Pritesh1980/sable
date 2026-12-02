@@ -1,5 +1,6 @@
 // Curated shortlist of UK tattoo conventions worth Pritesh's time:
 // the biggest English shows + the local Milton Keynes fest + the big Manchester show.
+// (The London Tattoo Convention at Tobacco Dock was retired after its historic run concluded.)
 //
 // Every show recurs, so a show holds a list of `editions`, one per year (#178).
 // Attendance, line-ups and winners belong to an edition, not to the show: stored
@@ -38,9 +39,9 @@ export const CONVENTIONS = [
     distanceMiles: 0,
     editions: [
       { year: 2026, dates: '14–15 March 2026', startDate: '2026-03-14', endDate: '2026-03-15', attendingArtistIds: [] },
-      // Listed by worldtattooevents.com (checked 2026-11-05). The show's own
-      // site could not be reached to confirm it.
-      { year: 2027, dates: '13–14 March 2027', startDate: '2027-03-13', endDate: '2027-03-14', unconfirmed: true, attendingArtistIds: [] },
+      // Confirmed directly on uktattoofest.co.uk (checked 2026-12-01);
+      // 2027 artist list says "more to be announced soon".
+      { year: 2027, dates: '13–14 March 2027', startDate: '2027-03-13', endDate: '2027-03-14', attendingArtistIds: [] },
     ],
   },
   {
@@ -64,32 +65,9 @@ export const CONVENTIONS = [
         // (No Regrets) rather than handle; re-check if the organiser list updates.
         attendingArtistIds: ['carlosvalera', 'berkbosveren', 'tattoo_amir', 'silas_balaio', 'johndarktattoo', 'andro'],
       },
-      // Not announced: the show's homepage still describes 2026 (checked
-      // 2026-11-05), and ExCeL's calendar lists no 2027 tattoo show yet.
-      { year: 2027, dates: 'September 2027 (TBC)', startDate: null, endDate: null, endMonth: '2027-09', attendingArtistIds: [] },
-    ],
-  },
-  {
-    id: 'london-international',
-    name: 'The London Tattoo Convention',
-    location: 'Tobacco Dock, London',
-    recurring: 'Annually, late September',
-    // Deliberately no url: thelondontattooconvention.com's root now serves an
-    // unrelated affiliate page (checked 2026-09-12 by fetching it directly,
-    // not inferred from search snippets — a sub-path like /trade-enquiries/
-    // still resolves to the real convention, so this reads as a compromised
-    // or repurposed install rather than a plain expired domain). "More info"
-    // hides itself rather than send anyone there; see Conventions.jsx. Restore
-    // once a verified current URL exists — don't guess a social handle in.
-    url: '',
-    summary: 'The most prestigious show in the country — a heavily curated international line-up in a Victorian dockside venue. Smaller and more exclusive than the arena shows.',
-    popular: true,
-    distanceMiles: 55,
-    editions: [
-      { year: 2026, dates: 'September 2026 (TBC)', startDate: null, endDate: null, endMonth: '2026-09', attendingArtistIds: [] },
-      // Nothing found for 2027 (checked 2026-11-05) — nor a dated edition since
-      // 2019. Worth asking whether this show belongs on the list at all.
-      { year: 2027, dates: 'September 2027 (TBC)', startDate: null, endDate: null, endMonth: '2027-09', attendingArtistIds: [] },
+      // Listed by worldtattooevents.com (checked 2026-12-01). The show's own
+      // artist list page says "ARTIST LIST 2027 COMING SOON" without dates yet.
+      { year: 2027, dates: '17–19 September 2027', startDate: '2027-09-17', endDate: '2027-09-19', unconfirmed: true, attendingArtistIds: [] },
     ],
   },
   {
@@ -103,9 +81,9 @@ export const CONVENTIONS = [
     distanceMiles: 95,
     editions: [
       { year: 2026, dates: '28 February – 1 March 2026', startDate: '2026-02-28', endDate: '2026-03-01', attendingArtistIds: [] },
-      // The 18th edition, listed by worldtattooevents.com and cantonfair.net
-      // (checked 2026-11-05). The show's own site could not be reached to confirm it.
-      { year: 2027, dates: '27–28 February 2027', startDate: '2027-02-27', endDate: '2027-02-28', unconfirmed: true, attendingArtistIds: [] },
+      // Confirmed directly on brightontattoo.com (checked 2026-12-01).
+      // Cross-referenced against the 359 published 2027 exhibitors.
+      { year: 2027, dates: '27–28 February 2027', startDate: '2027-02-27', endDate: '2027-02-28', attendingArtistIds: ['adamblakeytattoos', 'johndarktattoo'] },
     ],
   },
   {
@@ -113,12 +91,16 @@ export const CONVENTIONS = [
     name: 'The Docks Liverpool Tattoo & Arts Expo',
     location: 'Exhibition Centre Liverpool',
     recurring: 'Annually, May',
-    url: 'https://www.thedockstattooexpo.com/',
+    // Deliberately no url: thedockstattooexpo.com root returned HTTP 404 (Wix
+    // site unpublished, checked 2026-12-01) and Exhibition Centre Liverpool
+    // lists no 2027 dates yet. "More info" hides itself rather than send
+    // anyone to a 404; restore once a verified current URL returns.
+    url: '',
     summary: 'Built by tattoo artists for tattoo artists, on Liverpool\'s King\'s Dock waterfront. The north-west\'s main destination show.',
     distanceMiles: 175,
     editions: [
       { year: 2026, dates: 'May 2026 (dates TBC)', startDate: null, endDate: null, endMonth: '2026-05', attendingArtistIds: [] },
-      // Not announced anywhere found (checked 2026-11-05); past editions ran mid-May.
+      // Checked 2026-12-01: site returned 404 and Exhibition Centre Liverpool lists no 2027 dates yet.
       { year: 2027, dates: 'May 2027 (dates TBC)', startDate: null, endDate: null, endMonth: '2027-05', attendingArtistIds: [] },
     ],
   },
@@ -132,9 +114,9 @@ export const CONVENTIONS = [
     distanceMiles: 68,
     editions: [
       { year: 2026, dates: '31 January – 1 February 2026', startDate: '2026-01-31', endDate: '2026-02-01', attendingArtistIds: [] },
-      // Listed by inkppl.com (checked 2026-11-05). The show's own site could
-      // not be reached to confirm it.
-      { year: 2027, dates: '30–31 January 2027', startDate: '2027-01-30', endDate: '2027-01-31', unconfirmed: true, attendingArtistIds: [] },
+      // Confirmed directly on tattoofreeze.com (checked 2026-12-01).
+      // Cross-referenced against the 135-artist 2027 gallery (0 saved matches so far).
+      { year: 2027, dates: '30–31 January 2027', startDate: '2027-01-30', endDate: '2027-01-31', attendingArtistIds: [] },
     ],
   },
   {
@@ -149,8 +131,7 @@ export const CONVENTIONS = [
     distanceMiles: 130,
     editions: [
       { year: 2026, dates: '8–9 August 2026', startDate: '2026-08-08', endDate: '2026-08-09', attendingArtistIds: [] },
-      // Not announced anywhere found (checked 2026-11-05). 2025 ran in late
-      // July and 2026 in August, so watch for either.
+      // Checked 2026-12-01: uktta.co.uk currently lists Birmingham (9–11 April 2027) and Manchester 2026 only.
       { year: 2027, dates: 'August 2027 (TBC)', startDate: null, endDate: null, endMonth: '2027-08', attendingArtistIds: [] },
     ],
   },

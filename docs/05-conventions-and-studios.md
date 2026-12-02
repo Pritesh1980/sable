@@ -42,10 +42,14 @@ with its reasons, worked out on your device from who's going and the line-up:
   there; or one artist outside your top five at a long trip (it adds *line-up not in yet*
   when that one artist is all Sable knows). Your local show is never lower than Maybe.
 - **Skip it**: the line-up is in and has none of your artists or studios.
+- **Too early to say**: an early partial snapshot is shipped while bookings are still open, and
+  none of your artists or studios are on it yet (once you import a later list yourself, Sable
+  calls it normally).
 
 The reasons read like *6 of your artists, best #5 · 4 field-guide picks · 9 at studios you
-follow*. Wildcards never count towards a verdict. There's no line until there's something
-to go on (a line-up, or an artist marked going), and a past edition has none.
+follow*. Wildcards never count towards a verdict. Outside those early snapshots, there's no line
+until there's something to go on (a line-up, or an artist marked going), and a past edition has
+none.
 
 **Editions.** Every show recurs, so each card holds its editions by year and opens on the
 next one. A row of year buttons under the dates (**2026 · 2027**) switches the whole card:
@@ -169,15 +173,20 @@ one's studio and booth number**. Tap **2026** on that card, open **Artist index*
 filter to **In your gallery** to see who you already follow, or search a booth number to find
 out who's on it.
 
+**2027 line-ups already shipped:** **Tattoo Freeze 2027** (135 exhibitors, snapshot taken while
+bookings remain open) and **Brighton 2027** (359 published exhibitors, studio and city
+listed) also arrive pre-loaded on their 2027 cards. Wait for each show's published 2027 floor
+plan before walking-order routes appear on 2027 cards.
+
 Two things it does that a plain list can't:
 
 - The header counts your own artists in the line-up, so you know at a glance how many of your
   shortlist will be in the room.
-- Searching matches the studio and booth as well as the name, so `No Regrets` or `Booth 315`
-  both work.
+- Searching matches the studio and booth (or city) as well as the name, so `No Regrets` or
+  `Booth 315` both work.
 
-The show was still adding artists when this snapshot was taken, so treat it as a floor. A
-later import merges into it rather than replacing it — see below.
+Each show was still adding artists when these snapshots were taken, so treat them as a floor. A
+later import merges into them rather than replacing them — see below.
 
 #### Grab it automatically (recommended for other shows)
 

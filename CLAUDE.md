@@ -135,9 +135,11 @@ A personal mood board / brief section.
     source with whitespace collapsed**: the minifier breaks it in production only. Tests
     evaluate the built bookmarklet, but only a prod build catches this, so re-check against
     `vite preview` after touching the builder.
-  - **Big London 2026 seed** (`lineups/bigLondon2026.js` via `lineupSeeds.js`) is stored as
-    paste *text* and goes through `parseLineup`. A seed is a floor: user imports merge on top
-    and win, and `cleared: true` keeps "Clear list" honest. No portfolio images in the repo.
+  - **Shipped line-up seeds** (`lineups/bigLondon2026.js`, `tattooFreeze2027.js`,
+    `brighton2027.js` via `lineupSeeds.js`) are stored as paste *text* and go through
+    `parseLineup`. A seed is a floor: user imports merge on top and win, and `cleared: true`
+    keeps "Clear list" honest; pre-show early snapshots are marked provisional so
+    `worthTheTrip` shows *Too early to say* instead of calling them a skip. No portfolio images in the repo.
   - **Winners:** the artist is the name after **"tattooed by"**; the first name is the
     collector. Unknown category headings are told apart from names by lookahead.
     Handle-prefix matching ("Adam Blakey" → `adamblakeytattoos`) is guarded (exact match

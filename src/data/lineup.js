@@ -31,13 +31,24 @@ const CHROME = new Set([
 ])
 
 // Where the line-up for a given convention is published, shown next to the
-// import box so the list is one tap away on the phone.
+// import box so the list is one tap away on the phone. Edition-specific keys
+// (e.g. `uk-tattoo-fest@2027`) keep past-year tabs from linking to next year's
+// roster page.
 export const LINEUP_SOURCES = {
   'big-london': 'https://www.biglondontattooshow.com/tattoo-artists/artist-list',
-  'uk-tattoo-fest': 'https://www.uktattoofest.co.uk/',
-  'london-international': 'https://www.thelondontattooconvention.com/',
-  brighton: 'https://www.brightontattoo.com/',
+  'uk-tattoo-fest@2027': 'https://www.uktattoofest.co.uk/artists2027',
+  brighton: 'https://www.brightontattoo.com/artists',
+  'tattoo-freeze': 'https://www.tattoofreeze.com/artists',
   'uktta-manchester': 'https://uktta.co.uk/',
+}
+
+// Resolve the artist-list URL for the card's currently displayed edition.
+export function lineupSourceFor(convention, { current = true } = {}) {
+  if (!convention) return ''
+  const exact = convention.editionKey ? LINEUP_SOURCES[convention.editionKey] : ''
+  if (exact) return exact
+  if (!current) return ''
+  return LINEUP_SOURCES[convention.id] || convention.url || ''
 }
 
 // Instagram handles are strictly [a-z0-9._], max 30 — same allowlist as

@@ -826,7 +826,7 @@ publishes the coming line-up.
 
 ```mermaid
 flowchart TB
-  SEED["Shipped Big London lineup text"]
+  SEED["Shipped lineup text seeds"]
   PASTE["User pastes published lineup"]
   SHOW["Show page in external browser"]
   GRAB["User-run bookmarklet<br/>scroll and collect Instagram links"]
@@ -876,8 +876,9 @@ the plan goes under "Elsewhere in the hall", never at a guessed position.
 Pickups not near a stop follow the route as "Also on your list".
 `worthTheTrip.js` reuses `buildShowPlan` to give each upcoming edition a go / maybe /
 skip verdict from your artists (a top-five rank clears a long trip alone), priority
-picks, studio stablemates and distance from Milton Keynes; wildcards never count, and
-an edition with no line-up and nobody marked going gets no line.
+picks, studio stablemates and distance from Milton Keynes; wildcards never count, an
+edition with no line-up and nobody marked going gets no line, and a provisional pre-show
+seed with no matches yet shows *Too early to say* rather than a skip.
 
 ```mermaid
 flowchart TB
@@ -964,10 +965,11 @@ nothing). The same pass folds `String.fromCharCode(35)` back to a literal `#`, w
 truncates a saved bookmark URL. Encoding embeds the minifier's output byte-for-byte.
 Dev is unminified, so only a production build shows this class of bug.
 
-The shipped Big London 2026 seed (`lineups/bigLondon2026.js`, 466 artists with studio +
-booth) is held as the same *text* the import box takes, so it goes through
-`parseLineup` rather than a second code path. Publishing an exhibitor list in the public
-repo was the owner's call; that does not extend to portfolio images.
+The shipped seeds (`bigLondon2026.js`, 466 artists with studio + booth; plus early 2027
+rosters in `tattooFreeze2027.js` and `brighton2027.js`) are held as the same *text* the
+import box takes, so they go through `parseLineup` rather than a second code path.
+Publishing exhibitor lists in the public repo was the owner's call; that does not extend
+to portfolio images.
 
 ### What real results boards look like
 

@@ -41,6 +41,7 @@ export function worthTheTrip({
   attendingIds = [],
   entries = [],
   curated = {},
+  provisional = false,
 } = {}) {
   const plan = buildShowPlan(entries, { artists, studios, attendingIds, curated })
 
@@ -52,7 +53,7 @@ export function worthTheTrip({
   const picks = plan.fieldGuide.length
   const stablemates = plan.suggested.length
 
-  const verdict = (v, reasons) => ({ verdict: v, label: LABELS[v], reasons })
+  const verdict = (v, reasons, extra = {}) => ({ verdict: v, label: LABELS[v], reasons, ...extra })
 
   if (entries.length === 0 && mine.length === 0) {
     return verdict('unknown', ['no line-up or attending artists yet'])
@@ -66,6 +67,7 @@ export function worthTheTrip({
   // The show on your doorstep costs nothing to look round, so it is never a skip.
   const local = distanceMiles === 0
   if (reasons.length === 0) {
+    if (provisional) return verdict('unknown', ['line-up still growing'], { provisional: true })
     const none = 'none of your artists or studios on the line-up'
     return local ? verdict('maybe', [none, 'on your doorstep']) : verdict('skip', [none])
   }
@@ -78,7 +80,9 @@ export function worthTheTrip({
   const far = distanceMiles > FAR_MILES
   const best = Math.min(...mine.map((a) => a.rank || Infinity))
   if (!far || mine.length >= 2 || best <= TOP_RANK || picks + stablemates >= 2) return verdict('go', reasons)
-  // Before the line-up is out, one artist is all that is known, not all there is.
-  const pending = entries.length === 0 ? ['line-up not in yet'] : []
+  // Before the full line-up is out, one artist is all that is known, not all there is.
+  const pending = entries.length === 0
+    ? ['line-up not in yet']
+    : provisional ? ['line-up still growing'] : []
   return verdict('maybe', [...reasons, 'a long way for one artist', ...pending])
 }
