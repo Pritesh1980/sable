@@ -1,0 +1,37 @@
+name: Supabase keepalive
+
+# The free-tier Supabase project pauses after about a week without database
+# activity. One read-only PostgREST query every 3 days keeps it awake. Row-level
+# security returns no rows to the anon key, but the query still reaches Postgres,
+# which is what counts as activity (auth and health endpoints may not).
+# A non-2xx response fails the job, so GitHub emails the owner when the project
+# is already paused or a secret is wrong.
+on:
+  schedule:
+    - cron: '17 5 */3 * *'
+  workflow_dispatch:
+
+# No checkout and no repository access: the job only talks to Supabase.
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Query the database through PostgREST
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL and SUPABASE_ANON_KEY repository secrets."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            --retry 2 --retry-delay 10 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "${SUPABASE_URL%/}/rest/v1/collections?select=id&limit=1"
+          echo
+          echo "Supabase answered; the project stays awake."
