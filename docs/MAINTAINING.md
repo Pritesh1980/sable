@@ -278,6 +278,21 @@ Things this suite taught that are easy to get wrong:
 - **Check a new guard can fail.** Each one here was mutation-checked: revert the fix,
   rebuild, watch it go red.
 
+### Supabase keepalive
+
+The free-tier Supabase project pauses after about a week without database activity.
+`.github/workflows/supabase-keepalive.yml` makes one read-only PostgREST query
+(`collections?select=id&limit=1`) every 3 days. Row-level security returns no rows to
+the anon key, but the query still reaches Postgres, which is what counts as activity.
+It needs two repository secrets, added by the owner: `SUPABASE_URL` and
+`SUPABASE_ANON_KEY` (the anon key, never the service-role key). To test it, open
+Actions → Supabase keepalive → Run workflow. Any non-2xx response fails the job and
+GitHub emails the owner. That usually means the project has already paused (resume it
+in the Supabase dashboard) or a secret is wrong.
+
+Two limits: GitHub turns off scheduled workflows in a public repo after 60 days without
+commits, and only Supabase Pro stops pausing entirely.
+
 ## Cross-check before committing
 
 Every referenced image should exist, and every image should be referenced:
