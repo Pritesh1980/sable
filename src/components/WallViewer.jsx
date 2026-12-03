@@ -6,7 +6,7 @@ import GlCrossfade from './GlCrossfade'
 import ViewerSheetToggle from './ViewerSheetToggle'
 import useWallKeyboard from '../hooks/useWallKeyboard'
 import useIdleFade from '../hooks/useIdleFade'
-import useDialogFocus from '../hooks/useDialogFocus'
+import useDialogFocus, { useFocusOnOpen } from '../hooks/useDialogFocus'
 import useMediaQuery from '../hooks/useMediaQuery'
 import useSwipeTap from '../hooks/useSwipeTap'
 import useViewportZoomed from '../hooks/useViewportZoomed'
@@ -88,6 +88,7 @@ function SavedActions({ artists, onAssign, onRemove, onAddNewArtist, className =
   const [choosing, setChoosing] = useState(false)
   const [artistId, setArtistId] = useState('')
   const toggleRef = useRef(null)
+  const artistRef = useFocusOnOpen(choosing && artists.length > 0)
   function stop() {
     setChoosing(false)
     toggleRef.current?.focus()
@@ -104,7 +105,7 @@ function SavedActions({ artists, onAssign, onRemove, onAddNewArtist, className =
           <select
             aria-label="Choose an artist"
             value={artistId}
-            autoFocus
+            ref={artistRef}
             onChange={(e) => setArtistId(e.target.value)}
             onKeyDown={(e) => {
               // One layer per Escape: this closes the picker, not the viewer.

@@ -14,8 +14,9 @@ The **Artists** page is where browsing and organising live. A sticky bar at the 
 **view switch** (**Wall**, **Strip**, **Compare**, **Grid**) and a **Filter** button. Tap
 **Filter** to open the style tags and pick one: it narrows every view, the Wall included,
 and shows as a chip in the bar. Tap the chip's name to pick another style, or its **×** to clear it. The header's **Tools** menu holds
-**Rank**, **Browse**, **Map** and **Manage**, each with a line saying what it does. The
-**Wall** is the default. Everyday ranking happens on it: see
+**Rank**, **Browse**, **Map** and **Manage**, each with a line saying what it does. With a
+keyboard, use the arrow keys to choose a tool, Enter to open it, or Escape to return to
+**Tools**. The **Wall** is the default. Everyday ranking happens on it: see
 [Ranking your favourites](#ranking-your-favourites) below. With no artists saved yet, every
 view shows **+ Add artist**, which opens the same capture form as **+ Add** in the header.
 

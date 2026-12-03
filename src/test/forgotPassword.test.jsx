@@ -87,7 +87,7 @@ describe('recovery that arrives without the event', () => {
     installReset({ session: account })
     backend.auth.recoveryPending = vi.fn().mockReturnValue(false)
     render(<AuthProvider><ProtectedRoute><p>the app</p></ProtectedRoute></AuthProvider>)
-    await screen.findByText('the app')
+    expect(await screen.findByText('the app')).toBeVisible()
     delete backend.auth.recoveryPending
   })
 })
@@ -98,6 +98,7 @@ describe('Login expired link', () => {
     backend.auth.consumeAuthLinkError = vi.fn().mockReturnValue('otp_expired')
     render(<AuthProvider><Login /></AuthProvider>)
     expect((await screen.findByRole('alert')).textContent).toMatch(/expired or was already used/)
+    expect(screen.getByLabelText('Email')).not.toHaveFocus()
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'me@example.com' } })
     fireEvent.click(screen.getByRole('button', { name: /send reset link/i }))
     // sending a fresh link clears the stale note (and the module-level memo)
