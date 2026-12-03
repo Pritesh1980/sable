@@ -156,8 +156,8 @@ function GrabberPanel({ convention }) {
             &ldquo;Grab line-up&rdquo; and replace its address with the copied grabber.
           </li>
           <li>
-            Open the show&rsquo;s artist list, then tap the bookmark (Safari address bar &rarr; the
-            bookmark). It scrolls the whole list, which takes a few seconds.
+            Open the show&rsquo;s artist list, then open the bookmark. It scrolls the whole list,
+            which takes a few seconds.
           </li>
           <li>
             Tap <span className="text-cream">Import … artists into Sable</span> when it finishes — the
