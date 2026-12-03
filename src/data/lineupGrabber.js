@@ -24,14 +24,9 @@ export const MAX_HANDOFF_CHARS = 200_000
 const CONVENTION_ID = /^[a-z0-9-]{1,64}$/
 
 /* eslint-disable no-empty */
-// Everything below runs on the *show's* page, not in the app: it is stringified
-// into the bookmarklet, so it must be entirely self-contained — no imports, no
-// references to anything in this module's scope — and ASCII-only, since it is
-// base64-encoded with btoa. Style is ES5 on purpose: it is run by whatever
-// browser the user has, from a bookmark.
-export function grabberBody() {
-  var APP = 'SABLE_APP_URL'
-  var SHOW = 'SABLE_SHOW_ID'
+// This function is serialized into the bookmarklet. It must be self-contained
+// because it runs on the show’s page without Sable’s module scope.
+export function grabberBody(handoffUrl, conventionId) {
   var STEP = 250
   var MAX_PASSES = 200
   var QUIET_PASSES = 4
@@ -107,7 +102,7 @@ export function grabberBody() {
     panel.appendChild(hint)
 
     var link = doc.createElement('a')
-    link.setAttribute('href', APP + 'conventions' + HASH + 'lineup=' + SHOW + '&data=' + encodeURIComponent(harvested))
+    link.setAttribute('href', handoffUrl + HASH + 'lineup=' + conventionId + '&data=' + encodeURIComponent(harvested))
     link.textContent = 'Import ' + count + ' artists into Sable'
     link.setAttribute(
       'style',
@@ -162,26 +157,23 @@ export function grabberBody() {
 }
 /* eslint-enable no-empty */
 
-// Stringify the body into a bookmarklet, base64-encoded.
-//
-// The obvious version — collapsing the source onto one line and inlining it —
-// is quietly broken by the production minifier, which rewrites `'\n'` as a
-// template literal holding a *real* newline. Collapsing whitespace then turns
-// every line break in the harvest into a space, and the whole 500-artist list
-// arrives as one unparseable line. (Dev builds are unminified, so this only
-// ever showed up in a production browser.) Encoding instead of rewriting keeps
-// the minifier's output byte-for-byte, and as a bonus the base64 alphabet
-// cannot contain the `#` or `%` that would truncate or mangle a saved bookmark
-// — whatever the minifier does to the source.
+// The browser decodes the bookmarklet once before running it. Preserve the
+// minifier’s output, including real newlines inside template strings, and encode
+// URL delimiters such as # and % that could otherwise corrupt the bookmark.
 export function buildGrabber({ appUrl, conventionId }) {
-  // Interpolated inside the encoded source, so a stray quote would break out
-  // of the string literal it lands in.
-  const safe = (v) => String(v).replace(/['"\\`]/g, '')
-  const source = grabberBody
-    .toString()
-    .replace('SABLE_APP_URL', safe(appUrl))
-    .replace('SABLE_SHOW_ID', safe(conventionId))
-  return `javascript:eval(atob('${btoa(`(${source})()`)}'))`
+  const base = new URL(appUrl)
+  if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
+    throw new TypeError('Expected an HTTP(S) app base URL without credentials, query, or fragment')
+  }
+  if (typeof conventionId !== 'string' || !CONVENTION_ID.test(conventionId)) {
+    throw new TypeError('Expected a convention ID slug')
+  }
+  if (!base.pathname.endsWith('/')) base.pathname += '/'
+  const handoff = new URL('conventions', base).href
+  const source = `void (${grabberBody.toString()})(${JSON.stringify(handoff)},${JSON.stringify(conventionId)})`
+  // S1523 flags the scheme required for bookmarks. Only the bundled function
+  // runs, with the validated destination and convention passed as JSON strings.
+  return `javascript:${encodeURIComponent(source)}` // NOSONAR
 }
 
 // Where the app itself lives, so the grabber can hand a harvest back to it.

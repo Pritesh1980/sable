@@ -8,19 +8,14 @@ function grabber(conventionId = 'big-london') {
   return buildGrabber({ appUrl: APP_URL, conventionId })
 }
 
-// The bookmarklet is shipped as source text, so the only honest test is to run
-// the artifact itself against a page that behaves like a lazy-loading line-up.
-function runGrabber(url = grabber()) {
-  // Exactly what a browser does with the bookmarklet: strip the scheme, run it.
-  const code = url.replace(/^javascript:/, '')
-  new Function(code)()
-  vi.advanceTimersByTime(60_000)
+// Decode the URL once, as the browser does before running the saved bookmark.
+function decode(url) {
+  return decodeURIComponent(url.slice('javascript:'.length))
 }
 
-// A browser runs the bookmarklet as-is; this is just how a test reads what is
-// inside the base64 the browser would eval.
-function decode(url) {
-  return atob(url.replace(/^javascript:eval\(atob\('/, '').replace(/'\)\)$/, ''))
+function runGrabber(url = grabber()) {
+  new Function(decode(url))()
+  vi.advanceTimersByTime(60_000)
 }
 
 let clipboard
@@ -52,46 +47,37 @@ describe('buildGrabber', () => {
     expect(url).not.toMatch(/\r|\n/)
   })
 
-  it('contains no character that would truncate or mangle it in a bookmark', () => {
-    // A literal # ends the URL and a bare % starts a percent-escape — either
-    // silently corrupts the saved bookmarklet.
+  it('encodes URL delimiters as valid percent escapes', () => {
     const url = grabber()
     expect(url).not.toContain('#')
-    expect(url).not.toContain('%')
+    expect(url).not.toMatch(/%(?![0-9A-F]{2})/)
   })
 
-  it('embeds the source verbatim rather than rewriting it', () => {
-    // The regression this exists for: an earlier build collapsed the source's
-    // whitespace onto one line. That is invisible in dev but destructive in
-    // production, where the minifier rewrites '\n' as a template literal
-    // holding a real newline — collapsing it turned every line break in the
-    // harvest into a space, and the whole line-up arrived as one unparseable
-    // line. Encoding keeps whatever the minifier emitted intact.
+  it('runs the grabber directly and preserves the source emitted by the build', () => {
+    // Preserve real line breaks emitted as template literals by the minifier.
     const decoded = decode(grabber())
-    expect(decoded).toContain(grabberBody.toString().replace('SABLE_APP_URL', APP_URL).replace('SABLE_SHOW_ID', 'big-london'))
+    expect(decoded).toBe(`void (${grabberBody.toString()})("${APP_URL}conventions","big-london")`)
+    expect(decoded).not.toMatch(/\beval\s*\(|\batob\s*\(/)
   })
 
-  it('is ASCII-only, because btoa cannot encode anything else', () => {
-    // eslint-disable-next-line no-control-regex
-    expect(grabberBody.toString()).toMatch(/^[\x00-\x7F]*$/)
+  it.each(['file:///tmp/', 'data:text/plain,x', 'https://user:pass@example.test/', 'https://example.test/?arg=1'])(
+    'rejects a base URL that cannot be used for a handoff (%s)',
+    (appUrl) => {
+      expect(() => buildGrabber({ appUrl, conventionId: 'big-london' })).toThrow(TypeError)
+    },
+  )
+
+  it('rejects an invalid show ID', () => {
+    expect(() => buildGrabber({ appUrl: APP_URL, conventionId: 'not a slug' })).toThrow(TypeError)
   })
 
-  it('cannot be broken out of by what gets substituted into it', () => {
-    const decoded = decode(buildGrabber({ appUrl: "https://evil'+alert(1)+'", conventionId: "x'" }))
-    // Stripped of quotes and backslashes, so it cannot close the string literal
-    // it lands in: the injected text survives as inert text, and the whole
-    // bookmarklet still parses.
-    const appValue = decoded.match(/var APP = ['"]([^\n]*?)['"];?\n/)[1]
-    expect(appValue).not.toMatch(/['"`\\]/)
-    expect(() => new Function(decoded)).not.toThrow()
-    // Quote style is whatever the transform emits — the point is the value.
-    expect(decoded).toMatch(/var SHOW = ['"]x['"]/)
-  })
-
-  it('embeds the app it should hand off to and the show it is grabbing', () => {
-    const decoded = decode(grabber('brighton'))
-    expect(decoded).toContain(APP_URL)
-    expect(decoded).toMatch(/var SHOW = ['"]brighton['"]/)
+  it('keeps the subpath and passes the app URL and show ID as data', () => {
+    const appUrl = "https://example.test/sable's%20guide"
+    const url = buildGrabber({ appUrl, conventionId: 'brighton' })
+    document.body.innerHTML = '<a href="https://instagram.com/atewamz">Ate Wamz</a>'
+    runGrabber(url)
+    const link = document.querySelector('[data-sable-grabber] a')
+    expect(link.href).toBe("https://example.test/sable's%20guide/conventions#lineup=brighton&data=Ate%20Wamz%20%40atewamz")
   })
 })
 

@@ -129,12 +129,11 @@ A personal mood board / brief section.
   searchable indexes cross-referenced against the gallery, with one-tap add. Both arrive by
   **paste, never fetch**, and both are device-local, not synced. The reasons behind each
   rule below are in `docs/ARCHITECTURE.md` §7 — read it before changing these parsers.
-  - **Grabber bookmarklet** (`src/data/lineupGrabber.js`): built by base64-encoding the
-    stringified `grabberBody()` (`javascript:eval(atob('…'))`), so that function stays
-    self-contained (no module-scope refs) and ASCII-only. **Never go back to inlining the
-    source with whitespace collapsed**: the minifier breaks it in production only. Tests
-    evaluate the built bookmarklet, but only a prod build catches this, so re-check against
-    `vite preview` after touching the builder.
+  - **Grabber bookmarklet** (`src/data/lineupGrabber.js`): the browser decodes and runs a
+    percent-encoded, self-contained function. Its two inputs are validated and passed
+    as JSON arguments. Preserve the source the minifier emits, including real newlines
+    inside template strings. Re-check the bookmark against `vite preview` after editing
+    the builder because dev mode doesn't exercise minification.
   - **Shipped line-up seeds** (`lineups/bigLondon2026.js`, `tattooFreeze2027.js`,
     `brighton2027.js` via `lineupSeeds.js`) are stored as paste *text* and go through
     `parseLineup`. A seed is a floor: user imports merge on top and win, and `cleared: true`
@@ -393,7 +392,7 @@ whole conversation, so cost grows with what a session is carrying.
   policy may block `github.io`; point `LIVE_URL` at a local `/sable/` preview instead.
 - **Other GitHub checks**: CodeQL runs via GitHub's **default setup** (repo settings, not a
   workflow file; don't add a `codeql.yml`, since GitHub rejects advanced-config uploads while default
-  setup is on). The bookmarklet's `eval(atob())` alert is expected: dismiss it, don't "fix" it.
+  setup is on).
   Also dependency review on PRs, and `pr-labels.yml`
   labelling PRs from their conventional title so `.github/release.yml` can group release notes.
 - **Coverage + SonarQube Cloud**: CI runs `npm run test:coverage` (same suite, plus
@@ -408,8 +407,8 @@ whole conversation, so cost grows with what a session is carrying.
   single literal spaces after collapsing whitespace, not `\s+` either side of a separator.
   Both forms backtrack quadratically (S8786); the 120-char line cap made it harmless, but the
   scanner can't see the cap. IDs come from `randomId()` (`src/data/randomId.js`), never a
-  `Math.random` fallback. The bookmarklet's `javascript:`/eval finding is accepted on the
-  dashboard, not fixed.
+  `Math.random` fallback. The bookmarklet documents a one-line Sonar S1523 exception
+  for the URL scheme browsers require.
 - `.claude/` is gitignored in this repo except `.claude/settings.json` and
   `.claude/hooks/session-start.sh`: other rules/settings placed there load locally but aren't
   version-controlled — put anything else you want shared into `CLAUDE.md` itself.

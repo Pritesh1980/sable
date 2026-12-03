@@ -197,8 +197,9 @@ page, reads every artist off it, and sends the list straight back to Sable.
 One-time setup:
 
 1. In the artist index, tap **Copy the grabber**.
-2. In Safari, bookmark any page — then edit that bookmark, rename it *Grab line-up*, and
-   replace its **address** with what you copied.
+2. Bookmark any page in your browser. Edit the bookmark, rename it *Grab line-up*, and
+   replace its **address** with what you copied. If you already have a Sable grabber
+   bookmark, replace its address with a fresh copy.
 
 Then, for any show:
 
@@ -208,9 +209,7 @@ Then, for any show:
 3. Tap **Import N artists into Sable** — the list lands in that show's index, and Sable
    confirms what arrived.
 
-On a Mac you can skip the bookmark and paste the grabber into the browser console on the
-artist list page instead. The grabber only reads the page you run it on, and only ever hands
-data to Sable itself.
+The grabber reads the page where you run it and sends the line-up back to Sable.
 
 #### Or paste it in
 

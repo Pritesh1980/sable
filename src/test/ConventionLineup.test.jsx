@@ -85,9 +85,8 @@ describe('ConventionLineup — the grabber', () => {
 
     const code = writeText.mock.calls[0][0]
     expect(code.startsWith('javascript:')).toBe(true)
-    // The payload is base64 (see lineupGrabber.js), so decode before reading it.
-    const decoded = atob(code.replace(/^javascript:eval\(atob\('/, '').replace(/'\)\)$/, ''))
-    expect(decoded).toMatch(/var SHOW = ['"]big-london['"]/)
+    const decoded = decodeURIComponent(code.slice('javascript:'.length))
+    expect(decoded).toMatch(/,"big-london"\)$/)
     expect(decoded).toContain('instagram.com/')
   })
 
@@ -104,12 +103,12 @@ describe('ConventionLineup — the grabber', () => {
     expect(box.value.startsWith('javascript:')).toBe(true)
   })
 
-  it('explains how to use it on the phone, on demand', () => {
+  it('shows the bookmark setup instructions on demand', () => {
     renderLineup()
     open()
-    expect(screen.queryByText(/on iphone/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/bookmark any page/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /how to use it/i }))
-    expect(screen.getByText(/on iphone/i)).toBeInTheDocument()
+    expect(screen.getByText(/bookmark any page/i)).toBeInTheDocument()
   })
 })
 
