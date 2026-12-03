@@ -946,7 +946,7 @@ flowchart TB
   `navigator.storage.persist()` is only requested as a hint. The SW is unchanged; it serves
   the app shell offline, the pack store serves the pack.
 
-### Why line-ups arrive by paste, and why the grabber is base64
+### Why line-ups arrive by paste, and how the grabber is encoded
 
 The shows' artist pages are client-rendered and lazy-load, so a fetch gets nothing and
 hand-copying only ever gets the first screenful; third-party portfolio data also does
@@ -955,15 +955,12 @@ harvests Instagram links and hands back to `#lineup=<id>&data=<text>`, which
 `Conventions.jsx` re-parses through the same strict `parseLineup` (handles validated
 against Instagram's alphabet, page chrome and prose dropped).
 
-The bookmarklet is built by stringifying `grabberBody()` and base64-encoding it
-(`javascript:eval(atob('…'))`). v1 inlined the source with its whitespace collapsed and
-was silently broken **in production only**: the minifier rewrites `'\n'` as a template
-literal holding a real newline, so collapsing whitespace turned every line break in the
-harvest into a space and the whole line-up arrived as one unparseable line (the overlay
-reported 3× the true count, the space-split token count, and the import landed
-nothing). The same pass folds `String.fromCharCode(35)` back to a literal `#`, which
-truncates a saved bookmark URL. Encoding embeds the minifier's output byte-for-byte.
-Dev is unminified, so only a production build shows this class of bug.
+The grabber uses the browser’s bookmarklet support to run a self-contained function.
+The app validates the HTTP(S) destination and show ID and serializes them as JSON arguments.
+Percent-encoding the whole expression preserves the production minifier’s real line breaks
+inside template strings and protects URL delimiters such as `#` and `%`. The browser
+decodes the expression when the bookmark runs. Verify the compiled grabber with `vite preview`.
+
 
 The shipped seeds (`bigLondon2026.js`, 466 artists with studio + booth; plus early 2027
 rosters in `tattooFreeze2027.js` and `brighton2027.js`) are held as the same *text* the

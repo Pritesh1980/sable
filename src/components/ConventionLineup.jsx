@@ -152,9 +152,8 @@ function GrabberPanel({ convention }) {
       {how && (
         <ol className="text-cream-muted/70 text-xs font-body leading-relaxed mt-1 space-y-1.5 list-decimal pl-4">
           <li>
-            <span className="text-cream">On iPhone:</span> bookmark any page in Safari, then edit that
-            bookmark — rename it &ldquo;Grab line-up&rdquo; and replace its address with the copied
-            grabber.
+            Bookmark any page in your browser, then edit the bookmark. Rename it
+            &ldquo;Grab line-up&rdquo; and replace its address with the copied grabber.
           </li>
           <li>
             Open the show&rsquo;s artist list, then tap the bookmark (Safari address bar &rarr; the
@@ -163,10 +162,6 @@ function GrabberPanel({ convention }) {
           <li>
             Tap <span className="text-cream">Import … artists into Sable</span> when it finishes — the
             list lands in this index.
-          </li>
-          <li>
-            <span className="text-cream">On a Mac:</span> same thing, or open the browser console on the
-            artist list and paste the grabber straight in.
           </li>
         </ol>
       )}
