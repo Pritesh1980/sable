@@ -1,4 +1,4 @@
-import { test, expect, expectWorksOffline } from './fixtures'
+import { test, expect, seedDemo, expectWorksOffline } from './fixtures'
 
 // The public demo lives at /sable/ on GitHub Pages. Every path here is
 // relative on purpose: Playwright resolves it against baseURL, so 'gallery'
@@ -7,9 +7,7 @@ import { test, expect, expectWorksOffline } from './fixtures'
 const ROUTES = ['', 'plan', 'gallery', 'brief', 'conventions', 'studios', 'concepts', 'settings', 'help']
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('?demo=1')
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('tattoo_local_session'))).not.toBeNull()
-  await page.evaluate(() => localStorage.setItem('tattoo_demo_intro_dismissed', '1'))
+  await seedDemo(page)
 })
 
 test('every route deep-links under the base, with no broken assets', async ({ page }) => {
@@ -112,7 +110,6 @@ test.describe('offline', () => {
   // The worker derives its base from its own URL; this is the public demo's
   // real configuration, so offline is proven where it is actually served.
   test('opens offline under the base once installed', async ({ page }) => {
-    await page.goto('gallery')
     await expectWorksOffline(page, ['gallery', 'concepts', 'brief'])
   })
 })

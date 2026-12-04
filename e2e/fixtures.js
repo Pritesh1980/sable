@@ -41,11 +41,10 @@ export const SECOND_CONCEPT = {
   variants: [],
 }
 
-// Boot the demo, then layer extra localStorage on top before visiting `path`.
-// Seeding writes the session on first load, so the extras go in afterwards
-// and the target page reads them on a clean boot.
-export async function openDemo(page, path = '/', { concepts, storage = {} } = {}) {
-  await page.goto('/?demo=1')
+// Seed on the first page. Offline tests can wait here for worker control
+// before doing any more navigation.
+export async function seedDemo(page, { concepts, storage = {} } = {}) {
+  await page.goto('?demo=1')
   await expect.poll(() => page.evaluate(() => localStorage.getItem('tattoo_local_session'))).not.toBeNull()
   await page.evaluate(({ concepts, storage }) => {
     localStorage.setItem('tattoo_demo_intro_dismissed', '1')
@@ -55,6 +54,11 @@ export async function openDemo(page, path = '/', { concepts, storage = {} } = {}
     }
     for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value)
   }, { concepts, storage })
+}
+
+// The target page reads any additional fixture state on a clean boot.
+export async function openDemo(page, path = '/', options) {
+  await seedDemo(page, options)
   await page.goto(path)
 }
 
@@ -191,17 +195,25 @@ export async function openConceptIdeaVariant(page) {
 
 export const opacity = (locator) => locator.evaluate((el) => getComputedStyle(el).opacity)
 
+export async function waitForWorkerControl(page) {
+  await expect.poll(() => page.evaluate(async () => {
+    const workers = navigator.serviceWorker
+    if (workers.controller) return 'controlled'
+    const registration = await workers.getRegistration()
+    return registration?.installing?.state ?? registration?.waiting?.state
+      ?? registration?.active?.state ?? 'unregistered'
+  }), {
+    message: 'service worker never took control of the first demo page',
+    timeout: 15_000,
+  }).toBe('controlled')
+}
+
 // The installed app must start with no network: the service worker serves the
 // cached shell for any route and cached assets for the rest. Call from a test
 // that allows service workers (the config blocks them by default, so a stale
 // cache can't mask a change). `routes` are relative to the page's base URL.
 export async function expectWorksOffline(page, routes) {
-  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), {
-    message: 'service worker never took control',
-    timeout: 15_000,
-  }).toBe(true)
-  // The worker precaches the build on install; wait until it has finished.
-  await page.evaluate(() => navigator.serviceWorker.ready)
+  await waitForWorkerControl(page)
   await page.context().setOffline(true)
   try {
     for (const route of routes) {
