@@ -51,6 +51,25 @@ export function lineupSourceFor(convention, { current = true } = {}) {
   return LINEUP_SOURCES[convention.id] || convention.url || ''
 }
 
+// Show pages whose roster sits inside a cross-origin embed (e.g. Airtable)
+// that the bookmarklet cannot read across the browser's origin boundary.
+export const LINEUP_GRABBER_LIMITS = {
+  'tattoo-freeze': {
+    supported: false,
+    reason: 'Tattoo Freeze embeds its artist list inside an Airtable frame, which the browser blocks the grabber from reading.',
+    hint: 'Open the artist list, copy or paste the artists you want into the box below, and Sable will merge them into the shipped snapshot.',
+  },
+}
+
+// Report whether the line-up grabber bookmarklet can read a show's artist page.
+export function grabberSupportFor(convention, { current = true } = {}) {
+  if (!convention) return { supported: true }
+  const exact = convention.editionKey ? LINEUP_GRABBER_LIMITS[convention.editionKey] : null
+  if (exact) return exact
+  if (!current) return { supported: true }
+  return LINEUP_GRABBER_LIMITS[convention.id] || { supported: true }
+}
+
 // Instagram handles are strictly [a-z0-9._], max 30 — same allowlist as
 // screenshot intake. Anything else is text, not a handle.
 export function normaliseHandle(raw = '') {
@@ -140,23 +159,108 @@ export function parseLineup(text = '') {
   return Array.from(byKey.values())
 }
 
+// Short mononyms ("Sam", "AJ") risk collapsing genuinely different artists, so
+// only auto-upgrade handle-less rows when the normalised name is at least this long.
+const MIN_UPGRADE_NAME_LEN = 4
+
+function setRicherEntry(map, key, entry) {
+  const current = map.get(key)
+  if (!current || richness(entry) >= richness(current)) map.set(key, entry)
+}
+
+function recordHandledName(index, entry) {
+  if (!entry.handle) return
+  const nameKey = normaliseName(entry.name)
+  if (!nameKey) return
+  let handles = index.get(nameKey)
+  if (!handles) {
+    handles = new Set()
+    index.set(nameKey, handles)
+  }
+  handles.add(entry.handle)
+}
+
+function findUniqueHandledByName(map, nameKey) {
+  let found = null
+  for (const [key, entry] of map.entries()) {
+    if (!entry.handle || normaliseName(entry.name) !== nameKey) continue
+    if (found) return null
+    found = { key, entry }
+  }
+  return found
+}
+
 // A re-import when the show adds artists: keep what you had, add what is new,
-// and let a richer row (a name where you only had a handle) win.
+// let a richer row win, and upgrade an unambiguous handle-less row when a
+// handled row arrives for the same name (#267).
 export function mergeLineupEntries(existing = [], incoming = []) {
   const byKey = new Map()
-  for (const entry of [...existing, ...incoming]) {
+  const existingHandlesByName = new Map()
+  for (const entry of existing) {
     const key = entryKey(entry)
     if (!key) continue
-    const current = byKey.get(key)
-    if (!current || richness(entry) >= richness(current)) byKey.set(key, entry)
+    setRicherEntry(byKey, key, entry)
+    recordHandledName(existingHandlesByName, entry)
   }
+
+  const incomingHandlesByName = new Map()
+  const incomingHandlelessNames = new Set()
+  for (const entry of incoming) {
+    if (!entryKey(entry)) continue
+    recordHandledName(incomingHandlesByName, entry)
+    if (!entry.handle) {
+      const nameKey = normaliseName(entry.name)
+      if (nameKey) incomingHandlelessNames.add(nameKey)
+    }
+  }
+
+  for (const entry of incoming) {
+    const key = entryKey(entry)
+    if (!key) continue
+    const nameKey = normaliseName(entry.name)
+
+    if (entry.handle) {
+      let next = entry
+      const prior = nameKey.length >= MIN_UPGRADE_NAME_LEN ? byKey.get(nameKey) : null
+      const unambiguousUpgrade = prior && !prior.handle &&
+        !existingHandlesByName.has(nameKey) &&
+        incomingHandlesByName.get(nameKey)?.size === 1 &&
+        !incomingHandlelessNames.has(nameKey)
+      if (unambiguousUpgrade) {
+        byKey.delete(nameKey)
+        next = {
+          name: entry.name || prior.name,
+          handle: entry.handle,
+          note: entry.note || prior.note,
+        }
+      }
+      setRicherEntry(byKey, key, next)
+      continue
+    }
+
+    if (nameKey.length >= MIN_UPGRADE_NAME_LEN && !incomingHandlesByName.has(nameKey)) {
+      const unique = findUniqueHandledByName(byKey, nameKey)
+      const compatibleNotes = unique && (!unique.entry.note || !entry.note ||
+        normaliseName(unique.entry.note) === normaliseName(entry.note))
+      if (compatibleNotes) {
+        byKey.set(unique.key, {
+          ...unique.entry,
+          note: unique.entry.note || entry.note,
+        })
+        continue
+      }
+    }
+
+    setRicherEntry(byKey, key, entry)
+  }
+
   return Array.from(byKey.values()).slice(0, MAX_LINEUP_ENTRIES)
 }
 
 // Cross-reference against the gallery: which of these 500 do you already have?
-// Handle (or saved id) first, normalised name as the fallback for a list that
-// prints names only. Each saved artist is claimed once, so a second row with
-// the same name cannot double-count against the same record.
+// Two-pass matching so every exact handle (or saved id) wins before falling back
+// to normalised name — an earlier handle-less namesake cannot steal a saved
+// artist from their own @handle row (#267). Each saved artist is claimed once.
 export function indexLineup(entries = [], artists = []) {
   const byHandle = new Map()
   const byName = new Map()
@@ -170,12 +274,22 @@ export function indexLineup(entries = [], artists = []) {
   }
 
   const claimed = new Set()
-  return entries.map((entry) => {
+  const matched = entries.map((entry) => {
     const viaHandle = entry.handle ? byHandle.get(entry.handle) : null
-    const viaName = !viaHandle && entry.name ? byName.get(normaliseName(entry.name)) : null
-    const match = viaHandle || viaName
-    const artist = match && !claimed.has(match.id) ? match : null
+    const artist = viaHandle && !claimed.has(viaHandle.id) ? viaHandle : null
     if (artist) claimed.add(artist.id)
+    return artist
+  })
+
+  return entries.map((entry, idx) => {
+    let artist = matched[idx]
+    if (!artist && entry.name) {
+      const viaName = byName.get(normaliseName(entry.name))
+      if (viaName && !claimed.has(viaName.id)) {
+        artist = viaName
+        claimed.add(viaName.id)
+      }
+    }
     return {
       ...entry,
       label: entry.name || (entry.handle ? `@${entry.handle}` : ''),

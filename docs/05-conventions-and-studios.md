@@ -211,6 +211,12 @@ Then, for any show:
 
 The grabber reads the page where you run it and sends the line-up back to Sable.
 
+> **Embedded rosters (e.g. Tattoo Freeze):** shows that publish their artist list inside a
+> cross-origin embed such as an Airtable frame show a *Paste only for this show* notice instead of
+> the grabber button, because browsers block bookmarklets from reading across frames. If you run
+> a saved grabber on one anyway, it spots the embed and links you straight to it so you can copy
+> and paste from there.
+
 #### Or paste it in
 
 Tap **Artist index → the show's artist list**, select the names on the show's page and paste
@@ -239,8 +245,9 @@ sent anywhere — the list is parsed on the device.
   flag the *Your artists attending* line sets.
 
 A later import **merges** rather than replaces, so re-pasting an updated line-up keeps
-everything you'd already worked through — and an imported entry wins over a shipped one, so a
-moved booth gets corrected rather than duplicated. **Clear list** empties the index, including
+everything you'd already worked through — an imported entry wins over a shipped one (so a
+moved booth gets corrected rather than duplicated), and pasting an `@handle` for an artist
+who was listed without one upgrades that row in place rather than adding a duplicate. **Clear list** empties the index, including
 a shipped line-up, and it stays cleared until you import again. Anything you import is stored
 on this device only (it's re-importable in seconds). Artists and attendance you save
 follow the selected library storage: device-local by default, synced only in
