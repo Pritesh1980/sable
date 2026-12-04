@@ -1,21 +1,19 @@
-import { test, expect, openDemo, expectWorksOffline } from './fixtures'
+import { test, expect, seedDemo, expectWorksOffline, waitForWorkerControl } from './fixtures'
 
 // The one test that lets the service worker run: installed on an iPhone, Sable
 // has to open on the Tube. Deep links to routes never visited online included.
 test.use({ serviceWorkers: 'allow' })
 
 test('opens every main route offline once installed', async ({ page }) => {
-  await openDemo(page, '/')
-  await page.goto('/gallery')
+  await seedDemo(page)
   await expectWorksOffline(page, ['/gallery', '/concepts', '/brief', '/'])
 })
 
 // View on arm in 3D (#195) loads its arm from public/models/, which the build
 // output's precache list skipped: offline the drawer had nothing to draw on.
 test('the 3D arm is there offline', async ({ page }) => {
-  await openDemo(page, '/concepts')
-  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller)), { timeout: 15_000 }).toBe(true)
-  await page.evaluate(() => navigator.serviceWorker.ready)
+  await seedDemo(page)
+  await waitForWorkerControl(page)
   await page.context().setOffline(true)
   try {
     const sizes = await page.evaluate(async () => {
