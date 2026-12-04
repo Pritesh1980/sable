@@ -239,6 +239,50 @@ describe('the grabber, run on a line-up page', () => {
   })
 })
 
+describe('grabberBody direct execution', () => {
+  it('harvests links, ignores non-roster iframes, and closes the overlay', () => {
+    document.body.innerHTML = `
+      <iframe src=""></iframe>
+      <iframe src="data:text/html,hello"></iframe>
+      <iframe src="/same-origin-frame"></iframe>
+      <iframe src="http://[invalid"></iframe>
+      <iframe src="https://www.youtube.com/embed/abc"></iframe>
+      <button type="button">Load more</button>
+      <article><h3>Ate Wamz</h3><a href="https://instagram.com/atewamz">@atewamz</a></article>
+      <a href="https://instagram.com/oscarakermo/">Oscar Akermo</a>
+    `
+    grabberBody(`${APP_URL}conventions`, 'big-london')
+    vi.advanceTimersByTime(60_000)
+
+    expect(copied()).toBe('Ate Wamz @atewamz\nOscar Akermo @oscarakermo')
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay).not.toBeNull()
+    overlay.querySelector('button').click()
+    expect(document.querySelector('[data-sable-grabber]')).toBeNull()
+  })
+
+  it.each([
+    'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx',
+    'https://sub.airtable.com/embed/app123/shr456',
+    'https://myshow.notion.site/artists',
+    'https://docs.google.com/spreadsheets/d/abc123/pubhtml',
+  ])('shows a direct embedded-list link and closes cleanly when blocked by %s', (embedUrl) => {
+    document.body.innerHTML = `
+      <iframe src="${embedUrl}"></iframe>
+      <a href="https://instagram.com/tattoofreeze">Tattoo Freeze</a>
+    `
+    grabberBody(`${APP_URL}conventions`, 'tattoo-freeze')
+    vi.advanceTimersByTime(60_000)
+
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay).not.toBeNull()
+    expect(overlay.querySelector('a')).toHaveAttribute('href', embedUrl)
+    overlay.querySelector('button').click()
+    expect(document.querySelector('[data-sable-grabber]')).toBeNull()
+  })
+})
+
 describe('parseLineupHash', () => {
   it('reads a hand-off back out of the URL', () => {
     const hash = `#lineup=big-london&data=${encodeURIComponent('Ate Wamz @atewamz\n@kubalizmus')}`
