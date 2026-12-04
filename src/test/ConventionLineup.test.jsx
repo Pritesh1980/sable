@@ -110,6 +110,39 @@ describe('ConventionLineup — the grabber', () => {
     fireEvent.click(screen.getByRole('button', { name: /how to use it/i }))
     expect(screen.getByText(/bookmark any page/i)).toBeInTheDocument()
   })
+
+  it('replaces the grabber with a paste-only notice on embedded sources like Tattoo Freeze', () => {
+    const onImport = vi.fn()
+    renderLineup({
+      convention: { id: 'tattoo-freeze', editionKey: 'tattoo-freeze@2027', name: 'Tattoo Freeze' },
+      current: true,
+      onImport,
+    })
+    open()
+    expect(screen.queryByRole('button', { name: /copy the grabber/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/paste only for this show/i)).toBeInTheDocument()
+    expect(screen.getByText(/airtable frame/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /artist list/i })).toHaveAttribute(
+      'href',
+      'https://www.tattoofreeze.com/artists',
+    )
+
+    fireEvent.change(screen.getByLabelText(/paste the line-up/i), {
+      target: { value: 'Pam Green @pamgreenink' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^import/i }))
+    expect(onImport).toHaveBeenCalledWith([{ name: 'Pam Green', handle: 'pamgreenink', note: '' }])
+  })
+
+  it('renders cleanly for past editions of Tattoo Freeze without a stale link', () => {
+    renderLineup({
+      convention: { id: 'tattoo-freeze', editionKey: 'tattoo-freeze@2026', name: 'Tattoo Freeze' },
+      current: false,
+    })
+    open()
+    expect(screen.getByRole('button', { name: /copy the grabber/i })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /artist list/i })).not.toBeInTheDocument()
+  })
 })
 
 describe('ConventionLineup — index', () => {

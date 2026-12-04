@@ -198,6 +198,89 @@ describe('the grabber, run on a line-up page', () => {
       { name: 'Ate Wamz', handle: 'atewamz', note: '' },
     ])
   })
+
+  it('warns and points to the embedded list when a cross-origin Airtable frame hides the roster', () => {
+    const embed = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `
+      <iframe src="${embed}"></iframe>
+      <footer><a href="https://instagram.com/tattoofreeze">Tattoo Freeze</a></footer>
+    `
+    runGrabber()
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay).not.toBeNull()
+    expect(overlay.textContent).toMatch(/embedded frame/i)
+    expect(overlay.querySelector('a[href*="#lineup="]')).toBeNull()
+    const embedLink = overlay.querySelector('a')
+    expect(embedLink).toHaveAttribute('href', embed)
+    expect(embedLink).toHaveAttribute('target', '_blank')
+    expect(embedLink).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(embedLink.textContent).toMatch(/open embedded list/i)
+  })
+
+  it('still harvests normally when enough artist links sit outside an Airtable embed', () => {
+    document.body.innerHTML = `
+      <iframe src="https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx"></iframe>
+      ${Array.from({ length: 6 }, (_, i) => `<a href="https://instagram.com/artist${i}">Artist ${i}</a>`).join('')}
+    `
+    runGrabber()
+    expect(clipboard).toHaveBeenCalled()
+    expect(copied().split('\n')).toHaveLength(6)
+  })
+
+  it('ignores non-roster iframes and non-http iframe URLs', () => {
+    document.body.innerHTML = `
+      <iframe src="https://www.youtube.com/embed/abc"></iframe>
+      <iframe src="data:text/html,hello"></iframe>
+      <a href="https://instagram.com/atewamz">Ate Wamz</a>
+    `
+    runGrabber()
+    expect(copied()).toBe('Ate Wamz @atewamz')
+  })
+})
+
+describe('grabberBody direct execution', () => {
+  it('harvests links, ignores non-roster iframes, and closes the overlay', () => {
+    document.body.innerHTML = `
+      <iframe src=""></iframe>
+      <iframe src="data:text/html,hello"></iframe>
+      <iframe src="/same-origin-frame"></iframe>
+      <iframe src="http://[invalid"></iframe>
+      <iframe src="https://www.youtube.com/embed/abc"></iframe>
+      <button type="button">Load more</button>
+      <article><h3>Ate Wamz</h3><a href="https://instagram.com/atewamz">@atewamz</a></article>
+      <a href="https://instagram.com/oscarakermo/">Oscar Akermo</a>
+    `
+    grabberBody(`${APP_URL}conventions`, 'big-london')
+    vi.advanceTimersByTime(60_000)
+
+    expect(copied()).toBe('Ate Wamz @atewamz\nOscar Akermo @oscarakermo')
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay).not.toBeNull()
+    overlay.querySelector('button').click()
+    expect(document.querySelector('[data-sable-grabber]')).toBeNull()
+  })
+
+  it.each([
+    'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx',
+    'https://sub.airtable.com/embed/app123/shr456',
+    'https://myshow.notion.site/artists',
+    'https://docs.google.com/spreadsheets/d/abc123/pubhtml',
+  ])('shows a direct embedded-list link and closes cleanly when blocked by %s', (embedUrl) => {
+    document.body.innerHTML = `
+      <iframe src="${embedUrl}"></iframe>
+      <a href="https://instagram.com/tattoofreeze">Tattoo Freeze</a>
+    `
+    grabberBody(`${APP_URL}conventions`, 'tattoo-freeze')
+    vi.advanceTimersByTime(60_000)
+
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay).not.toBeNull()
+    expect(overlay.querySelector('a')).toHaveAttribute('href', embedUrl)
+    overlay.querySelector('button').click()
+    expect(document.querySelector('[data-sable-grabber]')).toBeNull()
+  })
 })
 
 describe('parseLineupHash', () => {

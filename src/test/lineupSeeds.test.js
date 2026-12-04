@@ -170,6 +170,33 @@ describe('mergeLineupSeeds', () => {
     expect(merged.find((e) => e.handle === '666trinidad').note).toBe('Moved, Booth 999')
   })
 
+  it('upgrades a handle-less shipped entry in place when re-imported with a handle (#267)', () => {
+    const brightonMerged = mergeLineupSeeds(
+      { 'brighton@2027': { entries: [{ name: 'Chantay Blue', handle: 'chantaybluetattoo', note: '' }] } },
+      'brighton@2027',
+    )
+    expect(brightonMerged).toHaveLength(359)
+    expect(brightonMerged.filter((e) => e.name === 'Chantay Blue')).toEqual([
+      { name: 'Chantay Blue', handle: 'chantaybluetattoo', note: 'Koxja tattoo, London' },
+    ])
+
+    const tfMerged = mergeLineupSeeds(
+      { 'tattoo-freeze@2027': { entries: [{ name: 'Pam Green', handle: 'pamgreenink', note: '' }] } },
+      'tattoo-freeze@2027',
+    )
+    expect(tfMerged).toHaveLength(135)
+    expect(tfMerged.find((e) => e.name === 'Pam Green')).toEqual({
+      name: 'Pam Green',
+      handle: 'pamgreenink',
+      note: 'ABH Tattooing',
+    })
+    expect(tfMerged.find((e) => e.name === 'Wayne Green')).toEqual({
+      name: 'Wayne Green',
+      handle: '',
+      note: 'ABH Tattooing',
+    })
+  })
+
   it('stays cleared when the list has been cleared, rather than resurrecting the seed', () => {
     expect(mergeLineupSeeds({ 'big-london@2026': { entries: [], cleared: true } }, 'big-london@2026')).toEqual([])
   })

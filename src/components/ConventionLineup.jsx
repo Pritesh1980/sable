@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   filterLineup,
+  grabberSupportFor,
   groupLineup,
   indexLineup,
   lineupArtistDraft,
@@ -173,6 +174,7 @@ function ImportPanel({ convention, current = true, onImport, hasEntries, onClear
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const sourceUrl = lineupSourceFor(convention, { current })
+  const grabber = grabberSupportFor(convention, { current })
 
   function submit() {
     const parsed = parseLineup(text)
@@ -187,9 +189,19 @@ function ImportPanel({ convention, current = true, onImport, hasEntries, onClear
 
   return (
     <div className="mt-3">
-      <GrabberPanel convention={convention} />
+      {grabber.supported ? (
+        <GrabberPanel convention={convention} />
+      ) : (
+        <div className="mt-2 border border-ink-border rounded-xs p-3">
+          <p className="text-[0.625rem] font-mono text-accent tracking-widest uppercase">Paste only for this show</p>
+          <p className="text-cream-muted/70 text-xs font-body leading-relaxed mt-1">{grabber.reason}</p>
+          {grabber.hint && (
+            <p className="text-cream-muted/70 text-xs font-body leading-relaxed mt-1">{grabber.hint}</p>
+          )}
+        </div>
+      )}
       <p className="text-cream-muted/70 text-xs font-body leading-relaxed mt-3">
-        Or do it by hand — open the show&rsquo;s{' '}
+        {grabber.supported ? 'Or do it by hand — open' : 'Open'} the show&rsquo;s{' '}
         {sourceUrl ? (
           <a
             href={sourceUrl}
