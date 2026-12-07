@@ -47,6 +47,27 @@ export function grabberBody(handoffUrl, conventionId) {
     return ((el && el.textContent) || '').replace(/\s+/g, ' ').trim()
   }
 
+  var harvestedLinks = 0
+
+  var findEmbeddedRoster = function () {
+    var frames = doc.querySelectorAll('iframe[src]')
+    for (var i = 0; i < frames.length; i++) {
+      var raw = (frames[i].getAttribute('src') || '').trim()
+      if (!raw) { continue }
+      try {
+        var parsed = new URL(raw, doc.baseURI || win.location.href)
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') { continue }
+        if (parsed.origin === win.location.origin) { continue }
+        var host = parsed.hostname.toLowerCase()
+        var isAirtable = host === 'airtable.com' || host.slice(-13) === '.airtable.com'
+        var isNotion = host === 'notion.site' || host.slice(-12) === '.notion.site'
+        var isSheet = host === 'docs.google.com' && parsed.pathname.indexOf('/spreadsheets/') === 0
+        if (isAirtable || isNotion || isSheet) { return parsed.href }
+      } catch {}
+    }
+    return ''
+  }
+
   var harvest = function () {
     var seen = {}
     var lines = []
@@ -73,17 +94,13 @@ export function grabberBody(handoffUrl, conventionId) {
       }
       lines.push(name ? name + ' @' + handle : '@' + handle)
     }
+    harvestedLinks = lines.length
     if (lines.length) { return lines.join('\n') }
     /* No links at all: hand back the page text and let Sable's parser sift it. */
     return ((doc.body && doc.body.innerText) || '').trim()
   }
 
-  var present = function (harvested) {
-    var count = harvested ? harvested.split('\n').length : 0
-    /* A refused clipboard rejects (a quirky one may throw); the executor turns either into one caught rejection. The textarea below is the fallback. */
-    var clip = win.navigator && win.navigator.clipboard
-    if (clip) { new Promise(function (resolve) { resolve(clip.writeText(harvested)) }).catch(function () {}) }
-
+  var makeOverlay = function (headingText, hintText) {
     var panel = doc.createElement('div')
     panel.setAttribute('data-sable-grabber', '1')
     panel.setAttribute(
@@ -92,14 +109,82 @@ export function grabberBody(handoffUrl, conventionId) {
     )
 
     var title = doc.createElement('p')
-    title.textContent = 'Sable found ' + count + ' artists'
+    title.textContent = headingText
     title.setAttribute('style', 'margin:0 0 4px;font-size:20px')
     panel.appendChild(title)
 
     var hint = doc.createElement('p')
-    hint.textContent = 'Copied to your clipboard. Tap below to import them, or paste them into the artist index yourself.'
+    hint.textContent = hintText
     hint.setAttribute('style', 'margin:0 0 14px;opacity:0.7;font-size:13px')
     panel.appendChild(hint)
+
+    return panel
+  }
+
+  var finishOverlay = function (panel) {
+    var close = doc.createElement('button')
+    close.textContent = 'Close'
+    close.setAttribute('style', 'margin-top:12px;padding:12px 18px;background:none;color:rgb(240,235,225);border:1px solid rgba(255,255,255,0.3);border-radius:2px;font-size:14px')
+    close.onclick = function () { panel.remove() }
+    panel.appendChild(close)
+
+    if (status.parentNode) { status.remove() }
+    if (doc.body) { doc.body.appendChild(panel) }
+  }
+
+  var appendSecondaryLink = function (panel, href, label, newTab) {
+    var alt = doc.createElement('a')
+    alt.setAttribute('href', href)
+    if (newTab) {
+      alt.setAttribute('target', '_blank')
+      alt.setAttribute('rel', 'noopener noreferrer')
+      alt.setAttribute('data-sable-embed-link', '1')
+    }
+    alt.textContent = label
+    alt.setAttribute(
+      'style',
+      'display:block;padding:12px 14px;margin-bottom:14px;text-align:center;border:1px solid rgba(255,255,255,0.3);color:rgb(240,235,225);text-decoration:none;border-radius:2px;font-size:13px'
+    )
+    panel.appendChild(alt)
+  }
+
+  var presentBlocked = function (embedUrl, harvested, linksCount) {
+    var panel = makeOverlay(
+      'This line-up is in an embedded frame',
+      'Your browser blocks the grabber from reading cross-origin embeds (such as Airtable), so only outer page links were visible. Open the embedded list or copy artists from it and paste them into Sable.'
+    )
+
+    var link = doc.createElement('a')
+    link.setAttribute('href', embedUrl)
+    link.setAttribute('target', '_blank')
+    link.setAttribute('rel', 'noopener noreferrer')
+    link.setAttribute('data-sable-embed-link', '1')
+    link.textContent = 'Open embedded list'
+    link.setAttribute(
+      'style',
+      'display:block;padding:14px;margin-bottom:14px;text-align:center;background:rgb(150,30,30);color:rgb(255,250,245);text-decoration:none;border-radius:2px;font-weight:600'
+    )
+    panel.appendChild(link)
+
+    if (harvested && linksCount > 0) {
+      var fallbackHref = handoffUrl + HASH + 'lineup=' + conventionId + '&data=' + encodeURIComponent(harvested)
+      var fallbackLabel = 'Import the ' + linksCount + (linksCount === 1 ? ' link' : ' links') + ' found anyway'
+      appendSecondaryLink(panel, fallbackHref, fallbackLabel, false)
+    }
+
+    finishOverlay(panel)
+  }
+
+  var present = function (harvested, embedUrl) {
+    var count = harvested ? harvested.split('\n').length : 0
+    /* A refused clipboard rejects (a quirky one may throw); the executor turns either into one caught rejection. The textarea below is the fallback. */
+    var clip = win.navigator && win.navigator.clipboard
+    if (clip) { new Promise(function (resolve) { resolve(clip.writeText(harvested)) }).catch(function () {}) }
+
+    var panel = makeOverlay(
+      'Sable found ' + count + ' artists',
+      'Copied to your clipboard. Tap below to import them, or paste them into the artist index yourself.'
+    )
 
     var link = doc.createElement('a')
     link.setAttribute('href', handoffUrl + HASH + 'lineup=' + conventionId + '&data=' + encodeURIComponent(harvested))
@@ -110,19 +195,16 @@ export function grabberBody(handoffUrl, conventionId) {
     )
     panel.appendChild(link)
 
+    if (embedUrl) {
+      appendSecondaryLink(panel, embedUrl, 'Open embedded list', true)
+    }
+
     var area = doc.createElement('textarea')
     area.value = harvested
     area.setAttribute('style', 'display:block;width:auto;min-width:0;height:38vh;background:rgb(16,16,16);color:rgb(230,225,215);border:1px solid rgba(255,255,255,0.2);border-radius:2px;padding:10px;font:12px ui-monospace,Menlo,monospace')
     panel.appendChild(area)
 
-    var close = doc.createElement('button')
-    close.textContent = 'Close'
-    close.setAttribute('style', 'margin-top:12px;padding:12px 18px;background:none;color:rgb(240,235,225);border:1px solid rgba(255,255,255,0.3);border-radius:2px;font-size:14px')
-    close.onclick = function () { panel.remove() }
-    panel.appendChild(close)
-
-    if (status.parentNode) { status.remove() }
-    if (doc.body) { doc.body.appendChild(panel) }
+    finishOverlay(panel)
     try { area.focus(); area.select() } catch {}
   }
 
@@ -147,7 +229,13 @@ export function grabberBody(handoffUrl, conventionId) {
 
     if (quiet >= QUIET_PASSES || passes >= MAX_PASSES) {
       win.scrollTo(0, 0)
-      present(harvest())
+      var harvested = harvest()
+      var embedUrl = findEmbeddedRoster()
+      if (embedUrl && harvestedLinks <= 5) {
+        presentBlocked(embedUrl, harvested, harvestedLinks)
+      } else {
+        present(harvested, embedUrl)
+      }
       return
     }
     win.setTimeout(step, STEP)

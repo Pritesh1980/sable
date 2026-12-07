@@ -194,22 +194,29 @@ Show sites load their artist list *as you scroll*, so selecting it by hand means
 artist into view first. The **grabber** does that for you — a bookmarklet that scrolls the
 page, reads every artist off it, and sends the list straight back to Sable.
 
-One-time setup:
+One-time setup (per show):
 
-1. In the artist index, tap **Copy the grabber**.
-2. Bookmark any page in your browser. Edit the bookmark, rename it *Grab line-up*, and
-   replace its **address** with what you copied. If you already have a Sable grabber
-   bookmark, replace its address with a fresh copy.
+1. In that show's artist index, tap **Copy the grabber** (each copy is tied to the show card
+   you copied it from, and lands on that show's current edition — past edition tabs use paste only).
+2. Bookmark any page in your browser. Edit the bookmark, rename it (for example *Grab
+   Big London*), and replace its **address** with what you copied. If you already have a grabber
+   bookmark for that show, replace its address with a fresh copy.
 
-Then, for any show:
+Then, on that show's page:
 
 1. Open the show's artist list.
-2. Tap the **Grab line-up** bookmark. It scrolls the whole list (a few seconds) and shows
+2. Tap its **Grab** bookmark. It scrolls the whole list (a few seconds) and shows
    *Sable found N artists*.
 3. Tap **Import N artists into Sable** — the list lands in that show's index, and Sable
    confirms what arrived.
 
-The grabber reads the page where you run it and sends the line-up back to Sable.
+The grabber reads the page where you run it and sends the line-up back to that show in Sable.
+
+> **Embedded rosters (e.g. Tattoo Freeze):** shows that publish their artist list inside a
+> cross-origin embed such as an Airtable frame show a *Paste this one in* notice instead of
+> the grabber button, because browsers block bookmarklets from reading across frames. If you run
+> a saved grabber on a page with an embedded roster anyway, it links directly to the embed and
+> also offers to import any outer page links it found.
 
 #### Or paste it in
 
@@ -239,8 +246,9 @@ sent anywhere — the list is parsed on the device.
   flag the *Your artists attending* line sets.
 
 A later import **merges** rather than replaces, so re-pasting an updated line-up keeps
-everything you'd already worked through — and an imported entry wins over a shipped one, so a
-moved booth gets corrected rather than duplicated. **Clear list** empties the index, including
+everything you'd already worked through — an imported entry wins over a shipped one (so a
+moved booth gets corrected rather than duplicated), and pasting an `@handle` for an artist
+who was listed without one upgrades that row in place rather than adding a duplicate. **Clear list** empties the index, including
 a shipped line-up, and it stays cleared until you import again. Anything you import is stored
 on this device only (it's re-importable in seconds). Artists and attendance you save
 follow the selected library storage: device-local by default, synced only in

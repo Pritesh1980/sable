@@ -51,6 +51,24 @@ export function lineupSourceFor(convention, { current = true } = {}) {
   return LINEUP_SOURCES[convention.id] || convention.url || ''
 }
 
+// Show pages whose roster sits inside a cross-origin embed (e.g. Airtable)
+// that the bookmarklet cannot read across the browser's origin boundary.
+export const LINEUP_GRABBER_LIMITS = {
+  'tattoo-freeze': {
+    supported: false,
+    reason: 'Tattoo Freeze lists its artists inside an Airtable embed, so the grabber can\u2019t read it.',
+  },
+}
+
+// Report whether the line-up grabber bookmarklet can read a show's artist page.
+// Past editions are paste-only because grabber hand-offs land on the current edition.
+export function grabberSupportFor(convention, { current = true } = {}) {
+  if (!convention) return { supported: true }
+  if (!current) return { supported: false }
+  const exact = convention.editionKey ? LINEUP_GRABBER_LIMITS[convention.editionKey] : null
+  return exact || LINEUP_GRABBER_LIMITS[convention.id] || { supported: true }
+}
+
 // Instagram handles are strictly [a-z0-9._], max 30 — same allowlist as
 // screenshot intake. Anything else is text, not a handle.
 export function normaliseHandle(raw = '') {
@@ -65,7 +83,12 @@ export function normaliseHandle(raw = '') {
 }
 
 function normaliseName(name = '') {
-  return String(name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+  return String(name || '')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/ı/g, 'i')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
 }
 
 // Dedupe key: the handle identifies an artist when there is one, the name
@@ -140,23 +163,125 @@ export function parseLineup(text = '') {
   return Array.from(byKey.values())
 }
 
+// Short mononyms ("Sam", "AJ") risk collapsing genuinely different artists, so
+// only auto-upgrade handle-less rows when the normalised name is at least this long.
+const MIN_UPGRADE_NAME_LEN = 4
+
+function upsertRow(rows, indexByKey, key, entry) {
+  const existingIdx = indexByKey.get(key)
+  if (existingIdx !== undefined) {
+    if (richness(entry) >= richness(rows[existingIdx])) rows[existingIdx] = entry
+    return
+  }
+  indexByKey.set(key, rows.length)
+  rows.push(entry)
+}
+
+function recordHandledName(index, entry) {
+  if (!entry.handle) return
+  const nameKey = normaliseName(entry.name)
+  if (!nameKey) return
+  let handles = index.get(nameKey)
+  if (!handles) {
+    handles = new Set()
+    index.set(nameKey, handles)
+  }
+  handles.add(entry.handle)
+}
+
+function findUniqueHandledIndexByName(rows, nameKey) {
+  let foundIdx = -1
+  for (let i = 0; i < rows.length; i++) {
+    const entry = rows[i]
+    if (!entry || !entry.handle || normaliseName(entry.name) !== nameKey) continue
+    if (foundIdx >= 0) return -1
+    foundIdx = i
+  }
+  return foundIdx
+}
+
 // A re-import when the show adds artists: keep what you had, add what is new,
-// and let a richer row (a name where you only had a handle) win.
+// let a richer row win, and upgrade an unambiguous handle-less row in place when
+// a handled row arrives for the same name (#267).
 export function mergeLineupEntries(existing = [], incoming = []) {
-  const byKey = new Map()
-  for (const entry of [...existing, ...incoming]) {
+  const rows = []
+  const indexByKey = new Map()
+  const existingHandlesByName = new Map()
+  for (const entry of existing) {
     const key = entryKey(entry)
     if (!key) continue
-    const current = byKey.get(key)
-    if (!current || richness(entry) >= richness(current)) byKey.set(key, entry)
+    upsertRow(rows, indexByKey, key, entry)
+    recordHandledName(existingHandlesByName, entry)
   }
-  return Array.from(byKey.values()).slice(0, MAX_LINEUP_ENTRIES)
+
+  const incomingHandlesByName = new Map()
+  const incomingHandlelessNames = new Set()
+  for (const entry of incoming) {
+    if (!entryKey(entry)) continue
+    recordHandledName(incomingHandlesByName, entry)
+    if (!entry.handle) {
+      const nameKey = normaliseName(entry.name)
+      if (nameKey) incomingHandlelessNames.add(nameKey)
+    }
+  }
+
+  for (const entry of incoming) {
+    const key = entryKey(entry)
+    if (!key) continue
+    const nameKey = normaliseName(entry.name)
+
+    if (entry.handle) {
+      let next = entry
+      const oldIdx = nameKey.length >= MIN_UPGRADE_NAME_LEN ? indexByKey.get(nameKey) : undefined
+      const prior = oldIdx !== undefined ? rows[oldIdx] : null
+      const unambiguousUpgrade = prior && !prior.handle &&
+        !existingHandlesByName.has(nameKey) &&
+        incomingHandlesByName.get(nameKey)?.size === 1 &&
+        !incomingHandlelessNames.has(nameKey)
+      if (unambiguousUpgrade) {
+        indexByKey.delete(nameKey)
+        next = {
+          name: entry.name || prior.name,
+          handle: entry.handle,
+          note: entry.note || prior.note,
+        }
+        if (indexByKey.has(key)) {
+          rows[oldIdx] = null
+          upsertRow(rows, indexByKey, key, next)
+        } else {
+          rows[oldIdx] = next
+          indexByKey.set(key, oldIdx)
+        }
+        continue
+      }
+      upsertRow(rows, indexByKey, key, next)
+      continue
+    }
+
+    if (nameKey.length >= MIN_UPGRADE_NAME_LEN && !indexByKey.has(nameKey) && !incomingHandlesByName.has(nameKey)) {
+      const uniqueIdx = findUniqueHandledIndexByName(rows, nameKey)
+      const unique = uniqueIdx >= 0 ? rows[uniqueIdx] : null
+      const compatibleNotes = unique && (!unique.note || !entry.note ||
+        normaliseName(unique.note) === normaliseName(entry.note))
+      if (compatibleNotes) {
+        rows[uniqueIdx] = {
+          ...unique,
+          note: unique.note || entry.note,
+        }
+        continue
+      }
+    }
+
+    upsertRow(rows, indexByKey, key, entry)
+  }
+
+  return rows.filter(Boolean).slice(0, MAX_LINEUP_ENTRIES)
 }
 
 // Cross-reference against the gallery: which of these 500 do you already have?
-// Handle (or saved id) first, normalised name as the fallback for a list that
-// prints names only. Each saved artist is claimed once, so a second row with
-// the same name cannot double-count against the same record.
+// Two-pass matching so every exact handle (or saved id) wins before falling back
+// to normalised name — an earlier handle-less namesake cannot steal a saved
+// artist from their own @handle row (#267). Each saved artist is claimed once.
 export function indexLineup(entries = [], artists = []) {
   const byHandle = new Map()
   const byName = new Map()
@@ -170,12 +295,22 @@ export function indexLineup(entries = [], artists = []) {
   }
 
   const claimed = new Set()
-  return entries.map((entry) => {
+  const resolved = entries.map((entry) => {
     const viaHandle = entry.handle ? byHandle.get(entry.handle) : null
-    const viaName = !viaHandle && entry.name ? byName.get(normaliseName(entry.name)) : null
-    const match = viaHandle || viaName
-    const artist = match && !claimed.has(match.id) ? match : null
+    const artist = viaHandle && !claimed.has(viaHandle.id) ? viaHandle : null
     if (artist) claimed.add(artist.id)
+    return { artist, resolvedByHandle: Boolean(viaHandle) }
+  })
+
+  return entries.map((entry, idx) => {
+    let { artist } = resolved[idx]
+    if (!artist && !resolved[idx].resolvedByHandle && entry.name) {
+      const viaName = byName.get(normaliseName(entry.name))
+      if (viaName && !claimed.has(viaName.id)) {
+        artist = viaName
+        claimed.add(viaName.id)
+      }
+    }
     return {
       ...entry,
       label: entry.name || (entry.handle ? `@${entry.handle}` : ''),
