@@ -9,6 +9,7 @@ import {
   lineupCounts,
   lineupArtistDraft,
   lineupSourceFor,
+  grabberSupportFor,
   MAX_LINEUP_ENTRIES,
 } from '../data/lineup'
 
@@ -103,6 +104,106 @@ describe('mergeLineupEntries', () => {
       { name: 'Martin Kubala', handle: '', note: '' },
     ])
   })
+
+  it('upgrades a handle-less row in place when an incoming row adds its @handle', () => {
+    const existing = [{ name: 'Chantay Blue', handle: '', note: 'Koxja tattoo, London' }]
+    const incoming = [{ name: 'Chantay Blue', handle: 'chantaybluetattoo', note: '' }]
+    expect(mergeLineupEntries(existing, incoming)).toEqual([
+      { name: 'Chantay Blue', handle: 'chantaybluetattoo', note: 'Koxja tattoo, London' },
+    ])
+  })
+
+  it('replaces the old note when the upgraded handled row brings a new note', () => {
+    const existing = [{ name: 'Caetano Tattoo', handle: '', note: 'No Rush Studio Tattoo, Booth 5' }]
+    const incoming = [{ name: 'Caetano Tattoo', handle: 'caetanotattoo', note: 'No Rush Studio Tattoo, Booth 14' }]
+    expect(mergeLineupEntries(existing, incoming)).toEqual([
+      { name: 'Caetano Tattoo', handle: 'caetanotattoo', note: 'No Rush Studio Tattoo, Booth 14' },
+    ])
+  })
+
+  it('does not collapse an existing handle-less row when incoming has multiple handles for that name', () => {
+    const existing = [{ name: 'Alex', handle: '', note: 'London' }]
+    const incoming = [
+      { name: 'Alex', handle: 'alex_one', note: '' },
+      { name: 'Alex', handle: 'alex_two', note: '' },
+    ]
+    expect(mergeLineupEntries(existing, incoming)).toHaveLength(3)
+  })
+
+  it('does not collapse an existing handle-less row when existing already has a handled namesake', () => {
+    const existing = [
+      { name: 'Alex Smith', handle: 'alex_one', note: '' },
+      { name: 'Alex Smith', handle: '', note: 'Manchester' },
+    ]
+    const incoming = [{ name: 'Alex Smith', handle: 'alex_two', note: '' }]
+    expect(mergeLineupEntries(existing, incoming)).toHaveLength(3)
+  })
+
+  it('does not collapse when incoming itself lists both a handled and handle-less row for the name', () => {
+    const existing = [{ name: 'Chantay Blue', handle: '', note: 'Koxja tattoo, London' }]
+    const incoming = [
+      { name: 'Chantay Blue', handle: 'chantaybluetattoo', note: '' },
+      { name: 'Chantay Blue', handle: '', note: 'Other studio' },
+    ]
+    expect(mergeLineupEntries(existing, incoming)).toHaveLength(2)
+  })
+
+  it('does not auto-upgrade very short names to avoid collapsing distinct artists', () => {
+    const existing = [{ name: 'Sam', handle: '', note: 'Bristol' }]
+    const incoming = [{ name: 'Sam', handle: 'samtattoo', note: '' }]
+    expect(mergeLineupEntries(existing, incoming)).toHaveLength(2)
+  })
+
+  it('absorbs a handle-less incoming duplicate into a unique existing handled row when notes agree', () => {
+    const existing = [{ name: 'Chantay Blue', handle: 'chantaybluetattoo', note: '' }]
+    const incoming = [{ name: 'Chantay Blue', handle: '', note: 'Koxja tattoo, London' }]
+    expect(mergeLineupEntries(existing, incoming)).toEqual([
+      { name: 'Chantay Blue', handle: 'chantaybluetattoo', note: 'Koxja tattoo, London' },
+    ])
+
+    const conflicting = mergeLineupEntries(
+      [{ name: 'Chantay Blue', handle: 'chantaybluetattoo', note: 'Brighton' }],
+      [{ name: 'Chantay Blue', handle: '', note: 'Cardiff' }],
+    )
+    expect(conflicting).toHaveLength(2)
+  })
+
+  it('preserves slot order at the 1000-row cap when upgrading a handle-less row', () => {
+    const existing = [
+      { name: 'Alex Smith', handle: '', note: 'Manchester' },
+      ...Array.from({ length: MAX_LINEUP_ENTRIES - 1 }, (_, i) => ({
+        name: `Existing ${i}`,
+        handle: `existing${i}`,
+        note: '',
+      })),
+    ]
+    const merged = mergeLineupEntries(existing, [
+      { name: 'Someone New', handle: 'someonenew', note: '' },
+      { name: 'Alex Smith', handle: 'alexsmith', note: '' },
+    ])
+    expect(merged).toHaveLength(MAX_LINEUP_ENTRIES)
+    expect(merged[0]).toEqual({ name: 'Alex Smith', handle: 'alexsmith', note: 'Manchester' })
+  })
+
+  it('keeps an existing handle-less row separate rather than copying its note onto a handled namesake', () => {
+    const existing = [
+      { name: 'Alex Smith', handle: 'alex_one', note: '' },
+      { name: 'Alex Smith', handle: '', note: 'Manchester' },
+    ]
+    const merged = mergeLineupEntries(existing, [{ name: 'Alex Smith', handle: '', note: 'Manchester' }])
+    expect(merged).toEqual([
+      { name: 'Alex Smith', handle: 'alex_one', note: '' },
+      { name: 'Alex Smith', handle: '', note: 'Manchester' },
+    ])
+  })
+
+  it('folds diacritics and Turkish dotless i when matching names during upgrades', () => {
+    const existing = [{ name: 'Çağrı Esk', handle: '', note: 'Istanbul' }]
+    const incoming = [{ name: 'Cagri Esk', handle: 'cagriesk', note: '' }]
+    expect(mergeLineupEntries(existing, incoming)).toEqual([
+      { name: 'Cagri Esk', handle: 'cagriesk', note: 'Istanbul' },
+    ])
+  })
 })
 
 const artists = [
@@ -140,6 +241,35 @@ describe('indexLineup', () => {
       artists
     )
     expect(indexed.map((e) => e.savedArtistId)).toEqual(['oscarakermo', null])
+  })
+
+  it('prefers an exact handle match over an earlier handle-less namesake', () => {
+    const indexed = indexLineup(
+      [{ name: 'Oscar Akermo', handle: '', note: '' }, { name: 'Oscar Akermo', handle: 'oscarakermo', note: '' }],
+      artists
+    )
+    expect(indexed.map((e) => e.savedArtistId)).toEqual([null, 'oscarakermo'])
+  })
+
+  it('skips name fallback when a second row resolves by handle/id to an already-claimed artist', () => {
+    const alexArtists = [
+      { id: 'oldalex', handle: 'newalex', name: 'Alex Smith', rank: 1 },
+      { id: 'otheralex', handle: 'otheralex', name: 'Alex Smith', rank: 2 },
+    ]
+    const indexed = indexLineup(
+      [
+        { name: 'Alex Smith', handle: 'newalex', note: '' },
+        { name: 'Alex Smith', handle: 'oldalex', note: '' },
+      ],
+      alexArtists,
+    )
+    expect(indexed.map((e) => e.savedArtistId)).toEqual(['oldalex', null])
+  })
+
+  it('folds diacritics when falling back to normalised names', () => {
+    const turkishArtists = [{ id: 'cagriesk', handle: 'cagriesk', name: 'Cagri Esk', rank: 17 }]
+    const [entry] = indexLineup([{ name: 'Çağrı Esk', handle: '', note: '' }], turkishArtists)
+    expect(entry.savedArtistId).toBe('cagriesk')
   })
 })
 
@@ -242,5 +372,30 @@ describe('lineupSourceFor', () => {
       .toBe('')
     expect(lineupSourceFor({ id: 'docks-liverpool', editionKey: 'docks-liverpool@2027', url: '' }, { current: true }))
       .toBe('')
+  })
+})
+
+describe('grabberSupportFor', () => {
+  it('flags embedded Airtable shows and past editions as paste-only', () => {
+    const support = grabberSupportFor({ id: 'tattoo-freeze', editionKey: 'tattoo-freeze@2027' }, { current: true })
+    expect(support).toEqual({
+      supported: false,
+      reason: expect.stringMatching(/airtable embed/i),
+    })
+
+    expect(grabberSupportFor({ id: 'tattoo-freeze', editionKey: 'tattoo-freeze@2026' }, { current: false })).toEqual({
+      supported: false,
+    })
+    expect(grabberSupportFor({ id: 'brighton', editionKey: 'brighton@2026' }, { current: false })).toEqual({
+      supported: false,
+    })
+    expect(grabberSupportFor({ id: 'big-london', editionKey: 'big-london@2026' }, { current: true })).toEqual({
+      supported: true,
+    })
+    expect(grabberSupportFor({ id: 'brighton', editionKey: 'brighton@2027' }, { current: true })).toEqual({
+      supported: true,
+    })
+    expect(grabberSupportFor(null)).toEqual({ supported: true })
+    expect(grabberSupportFor(undefined)).toEqual({ supported: true })
   })
 })

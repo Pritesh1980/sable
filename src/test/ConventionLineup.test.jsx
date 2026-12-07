@@ -110,6 +110,49 @@ describe('ConventionLineup — the grabber', () => {
     fireEvent.click(screen.getByRole('button', { name: /how to use it/i }))
     expect(screen.getByText(/bookmark any page/i)).toBeInTheDocument()
   })
+
+  it('replaces the grabber with a paste-only notice on embedded sources like Tattoo Freeze', () => {
+    const onImport = vi.fn()
+    renderLineup({
+      convention: { id: 'tattoo-freeze', editionKey: 'tattoo-freeze@2027', name: 'Tattoo Freeze' },
+      current: true,
+      onImport,
+    })
+    open()
+    expect(screen.queryByRole('button', { name: /copy the grabber/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/paste this one in/i)).toBeInTheDocument()
+    expect(screen.getByText(/airtable embed/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /artist list/i })).toHaveAttribute(
+      'href',
+      'https://www.tattoofreeze.com/artists',
+    )
+
+    fireEvent.change(screen.getByLabelText(/paste the line-up/i), {
+      target: { value: 'Pam Green @pamgreenink' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^import/i }))
+    expect(onImport).toHaveBeenCalledWith([{ name: 'Pam Green', handle: 'pamgreenink', note: '' }])
+  })
+
+  it('hides the grabber and stale link on past edition tabs and still allows pasting', () => {
+    const onImport = vi.fn()
+    renderLineup({
+      convention: { id: 'tattoo-freeze', editionKey: 'tattoo-freeze@2026', name: 'Tattoo Freeze' },
+      current: false,
+      onImport,
+    })
+    open()
+    expect(screen.queryByRole('button', { name: /copy the grabber/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/paste this one in/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /artist list/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/paste the past line-up here/i)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/paste the line-up/i), {
+      target: { value: 'Pam Green @pamgreenink' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^import/i }))
+    expect(onImport).toHaveBeenCalledWith([{ name: 'Pam Green', handle: 'pamgreenink', note: '' }])
+  })
 })
 
 describe('ConventionLineup — index', () => {
