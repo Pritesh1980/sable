@@ -32,6 +32,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  document.head.innerHTML = ''
   vi.useRealTimers()
 })
 
@@ -210,22 +211,63 @@ describe('the grabber, run on a line-up page', () => {
     const overlay = document.querySelector('[data-sable-grabber]')
     expect(overlay).not.toBeNull()
     expect(overlay.textContent).toMatch(/embedded frame/i)
-    expect(overlay.querySelector('a[href*="#lineup="]')).toBeNull()
-    const embedLink = overlay.querySelector('a')
+    const embedLink = overlay.querySelector('[data-sable-embed-link]')
     expect(embedLink).toHaveAttribute('href', embed)
     expect(embedLink).toHaveAttribute('target', '_blank')
     expect(embedLink).toHaveAttribute('rel', 'noopener noreferrer')
     expect(embedLink.textContent).toMatch(/open embedded list/i)
+    const fallbackLink = overlay.querySelector('a[href*="#lineup="]')
+    expect(fallbackLink).not.toBeNull()
+    expect(fallbackLink.textContent).toMatch(/import the 1 link found anyway/i)
   })
 
-  it('still harvests normally when enough artist links sit outside an Airtable embed', () => {
+  it('omits the fallback import link when a blocked embed page has zero Instagram links', () => {
+    const embed = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `<iframe src="${embed}"></iframe>`
+    runGrabber()
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute('href', embed)
+    expect(overlay.querySelector('a[href*="#lineup="]')).toBeNull()
+  })
+
+  it('still shows the blocked notice at the 5-link boundary with a secondary fallback', () => {
+    const embed = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
     document.body.innerHTML = `
-      <iframe src="https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx"></iframe>
+      <iframe src="${embed}"></iframe>
+      ${Array.from({ length: 5 }, (_, i) => `<a href="https://instagram.com/sponsor${i}">Sponsor ${i}</a>`).join('')}
+    `
+    runGrabber()
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.textContent).toMatch(/embedded frame/i)
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute('href', embed)
+    expect(overlay.querySelector('a[href*="#lineup="]').textContent).toMatch(/import the 5 links found anyway/i)
+  })
+
+  it('still harvests at 6 links while keeping a secondary link to the embedded roster', () => {
+    const embed = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `
+      <iframe src="${embed}"></iframe>
       ${Array.from({ length: 6 }, (_, i) => `<a href="https://instagram.com/artist${i}">Artist ${i}</a>`).join('')}
     `
     runGrabber()
     expect(clipboard).toHaveBeenCalled()
     expect(copied().split('\n')).toHaveLength(6)
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.querySelector('a[href*="#lineup="]').textContent).toMatch(/import 6 artists into sable/i)
+    const embedLink = overlay.querySelector('[data-sable-embed-link]')
+    expect(embedLink).toHaveAttribute('href', embed)
+    expect(embedLink).toHaveAttribute('target', '_blank')
+    expect(embedLink).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('resolves relative iframe URLs against document.baseURI', () => {
+    document.head.innerHTML = '<base href="https://airtable.com/">'
+    document.body.innerHTML = '<iframe src="embed/app123/shr456"></iframe>'
+    runGrabber()
+    const embedLink = document.querySelector('[data-sable-grabber] [data-sable-embed-link]')
+    expect(embedLink).toHaveAttribute('href', 'https://airtable.com/embed/app123/shr456')
   })
 
   it('ignores non-roster iframes and non-http iframe URLs', () => {
@@ -261,12 +303,30 @@ describe('grabberBody direct execution', () => {
     expect(document.querySelector('[data-sable-grabber]')).toBeNull()
   })
 
+  it('keeps the embedded-list link alongside 6 harvested links and resolves baseURI directly', () => {
+    document.head.innerHTML = '<base href="https://airtable.com/">'
+    document.body.innerHTML = `
+      <iframe src="embed/app123/shr456"></iframe>
+      ${Array.from({ length: 6 }, (_, i) => `<a href="https://instagram.com/artist${i}">Artist ${i}</a>`).join('')}
+    `
+    grabberBody(`${APP_URL}conventions`, 'tattoo-freeze')
+    vi.advanceTimersByTime(60_000)
+
+    expect(clipboard).toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute(
+      'href',
+      'https://airtable.com/embed/app123/shr456',
+    )
+    expect(overlay.querySelector('a[href*="#lineup="]')).not.toBeNull()
+  })
+
   it.each([
     'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx',
     'https://sub.airtable.com/embed/app123/shr456',
     'https://myshow.notion.site/artists',
     'https://docs.google.com/spreadsheets/d/abc123/pubhtml',
-  ])('shows a direct embedded-list link and closes cleanly when blocked by %s', (embedUrl) => {
+  ])('shows embed and fallback links and closes cleanly when blocked by %s', (embedUrl) => {
     document.body.innerHTML = `
       <iframe src="${embedUrl}"></iframe>
       <a href="https://instagram.com/tattoofreeze">Tattoo Freeze</a>
@@ -277,9 +337,21 @@ describe('grabberBody direct execution', () => {
     expect(clipboard).not.toHaveBeenCalled()
     const overlay = document.querySelector('[data-sable-grabber]')
     expect(overlay).not.toBeNull()
-    expect(overlay.querySelector('a')).toHaveAttribute('href', embedUrl)
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute('href', embedUrl)
+    expect(overlay.querySelector('a[href*="#lineup="]').textContent).toMatch(/1 link found anyway/i)
     overlay.querySelector('button').click()
     expect(document.querySelector('[data-sable-grabber]')).toBeNull()
+  })
+
+  it('omits fallback import link when blocked with zero outer links directly', () => {
+    const embedUrl = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `<iframe src="${embedUrl}"></iframe>`
+    grabberBody(`${APP_URL}conventions`, 'tattoo-freeze')
+    vi.advanceTimersByTime(60_000)
+
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute('href', embedUrl)
+    expect(overlay.querySelector('a[href*="#lineup="]')).toBeNull()
   })
 })
 

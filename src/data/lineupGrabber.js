@@ -55,7 +55,7 @@ export function grabberBody(handoffUrl, conventionId) {
       var raw = (frames[i].getAttribute('src') || '').trim()
       if (!raw) { continue }
       try {
-        var parsed = new URL(raw, win.location.href)
+        var parsed = new URL(raw, doc.baseURI || win.location.href)
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') { continue }
         if (parsed.origin === win.location.origin) { continue }
         var host = parsed.hostname.toLowerCase()
@@ -132,7 +132,23 @@ export function grabberBody(handoffUrl, conventionId) {
     if (doc.body) { doc.body.appendChild(panel) }
   }
 
-  var presentBlocked = function (embedUrl) {
+  var appendSecondaryLink = function (panel, href, label, newTab) {
+    var alt = doc.createElement('a')
+    alt.setAttribute('href', href)
+    if (newTab) {
+      alt.setAttribute('target', '_blank')
+      alt.setAttribute('rel', 'noopener noreferrer')
+      alt.setAttribute('data-sable-embed-link', '1')
+    }
+    alt.textContent = label
+    alt.setAttribute(
+      'style',
+      'display:block;padding:12px 14px;margin-bottom:14px;text-align:center;border:1px solid rgba(255,255,255,0.3);color:rgb(240,235,225);text-decoration:none;border-radius:2px;font-size:13px'
+    )
+    panel.appendChild(alt)
+  }
+
+  var presentBlocked = function (embedUrl, harvested, linksCount) {
     var panel = makeOverlay(
       'This line-up is in an embedded frame',
       'Your browser blocks the grabber from reading cross-origin embeds (such as Airtable), so only outer page links were visible. Open the embedded list or copy artists from it and paste them into Sable.'
@@ -142,6 +158,7 @@ export function grabberBody(handoffUrl, conventionId) {
     link.setAttribute('href', embedUrl)
     link.setAttribute('target', '_blank')
     link.setAttribute('rel', 'noopener noreferrer')
+    link.setAttribute('data-sable-embed-link', '1')
     link.textContent = 'Open embedded list'
     link.setAttribute(
       'style',
@@ -149,10 +166,16 @@ export function grabberBody(handoffUrl, conventionId) {
     )
     panel.appendChild(link)
 
+    if (harvested && linksCount > 0) {
+      var fallbackHref = handoffUrl + HASH + 'lineup=' + conventionId + '&data=' + encodeURIComponent(harvested)
+      var fallbackLabel = 'Import the ' + linksCount + (linksCount === 1 ? ' link' : ' links') + ' found anyway'
+      appendSecondaryLink(panel, fallbackHref, fallbackLabel, false)
+    }
+
     finishOverlay(panel)
   }
 
-  var present = function (harvested) {
+  var present = function (harvested, embedUrl) {
     var count = harvested ? harvested.split('\n').length : 0
     /* A refused clipboard rejects (a quirky one may throw); the executor turns either into one caught rejection. The textarea below is the fallback. */
     var clip = win.navigator && win.navigator.clipboard
@@ -171,6 +194,10 @@ export function grabberBody(handoffUrl, conventionId) {
       'display:block;padding:14px;margin-bottom:14px;text-align:center;background:rgb(150,30,30);color:rgb(255,250,245);text-decoration:none;border-radius:2px;font-weight:600'
     )
     panel.appendChild(link)
+
+    if (embedUrl) {
+      appendSecondaryLink(panel, embedUrl, 'Open embedded list', true)
+    }
 
     var area = doc.createElement('textarea')
     area.value = harvested
@@ -205,9 +232,9 @@ export function grabberBody(handoffUrl, conventionId) {
       var harvested = harvest()
       var embedUrl = findEmbeddedRoster()
       if (embedUrl && harvestedLinks <= 5) {
-        presentBlocked(embedUrl)
+        presentBlocked(embedUrl, harvested, harvestedLinks)
       } else {
-        present(harvested)
+        present(harvested, embedUrl)
       }
       return
     }

@@ -189,32 +189,30 @@ function ImportPanel({ convention, current = true, onImport, hasEntries, onClear
 
   return (
     <div className="mt-3">
-      {grabber.supported ? (
-        <GrabberPanel convention={convention} />
-      ) : (
+      {grabber.supported && <GrabberPanel convention={convention} />}
+      {!grabber.supported && grabber.reason && (
         <div className="mt-2 border border-ink-border rounded-xs p-3">
-          <p className="text-[0.625rem] font-mono text-accent tracking-widest uppercase">Paste only for this show</p>
+          <p className="text-[0.625rem] font-mono text-cream tracking-widest uppercase">Paste this one in</p>
           <p className="text-cream-muted/70 text-xs font-body leading-relaxed mt-1">{grabber.reason}</p>
-          {grabber.hint && (
-            <p className="text-cream-muted/70 text-xs font-body leading-relaxed mt-1">{grabber.hint}</p>
-          )}
         </div>
       )}
       <p className="text-cream-muted/70 text-xs font-body leading-relaxed mt-3">
-        {grabber.supported ? 'Or do it by hand — open' : 'Open'} the show&rsquo;s{' '}
         {sourceUrl ? (
-          <a
-            href={sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-accent hover:underline"
-          >
-            artist list
-          </a>
+          <>
+            {grabber.supported ? 'Or do it by hand — open' : 'Open'} the show&rsquo;s{' '}
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent hover:underline"
+            >
+              artist list
+            </a>
+            , select the names and paste them here — one artist per line, handles optional.
+          </>
         ) : (
-          'artist list'
+          <>{current ? 'Paste the line-up here' : 'Paste the past line-up here'} — one artist per line, handles optional.</>
         )}
-        , select the names and paste them here — one artist per line, handles optional.
       </p>
       <label htmlFor={`lineup-paste-${convention.id}`} className="sr-only">
         Paste the line-up
