@@ -143,7 +143,7 @@ export const HELP_GROUPS = [
         steps: [
           'More → Plan lists each open idea with up to three of your artists.',
           'Artists you linked come first, then those sharing the most styles, then your rank.',
-          'With the style index built, Match by photos too also compares the idea’s photos.',
+          'With the style index built, tap Compare to weigh the idea’s photos too.',
           'A pin means they have a guest spot nearby soon (add trips on their page).',
         ],
         image: 'plan.png',

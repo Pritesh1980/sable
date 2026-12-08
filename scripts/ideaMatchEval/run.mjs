@@ -19,6 +19,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { openClipPage, defaultPhotosDir, repo } from '../clipEval/harness.mjs'
@@ -39,7 +40,7 @@ registerHooks({
 })
 const src = (p) => import(pathToFileURL(path.join(repo, 'src/data', p)))
 const { scoreArtistForIdea } = await src('planning.js')
-const { scoreArtistsForIdeaPhotos, byScore, VISUAL_WEIGHT, VISUAL_AGGREGATE } = await src('ideaMatch.js')
+const { scoreArtistsForIdeaPhotos, byScore, VISUAL_WEIGHT, VISUAL_AGGREGATE, VISUAL_CLAMP } = await src('ideaMatch.js')
 const { refIdentity } = await src('imageRef.js')
 const { cosineSimilarity } = await src('embeddings.js')
 
@@ -50,6 +51,24 @@ if (!backupPath) {
 }
 const out = path.resolve(outArg || 'idea-match-eval')
 const photosDir = path.resolve(photosArg || defaultPhotosDir())
+// The out dir receives the owner's photos and Idea titles: inside a checkout it
+// must be one git ignores.
+function assertPrivate(dir) {
+  fs.mkdirSync(dir, { recursive: true })
+  let root
+  try {
+    root = execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  } catch {
+    return // not in a git checkout
+  }
+  try {
+    execFileSync('git', ['-C', root, 'check-ignore', '-q', path.relative(root, dir)], { stdio: 'ignore' })
+  } catch {
+    console.error(`refusing to write the owner's data to ${dir}: it is inside ${root} and not gitignored`)
+    process.exit(1)
+  }
+}
+assertPrivate(out)
 const backup = JSON.parse(fs.readFileSync(backupPath, 'utf8'))
 const { artists = [], ideas = [] } = backup.data || {}
 
@@ -76,13 +95,16 @@ function stage(ref) {
     return urlFor.set(id, `/photos/${name}`)
   }
   if (/^[a-z]+:|^\/\//i.test(raw)) return skipped.external++
-  const rel = raw.replace(/^.*?images\/artists\//, '')
-  const from = path.join(photosDir, rel)
+  // Only files inside photosDir, after resolving links; staged under a name
+  // derived from the path's hash, never from the backup's own path.
+  const from = path.resolve(photosDir, raw.replace(/^.*?images\/artists\//, ''))
   if (!fs.existsSync(from)) return skipped.missing++
-  const to = path.join(staged, 'artists', rel)
+  if (!fs.realpathSync(from).startsWith(fs.realpathSync(photosDir) + path.sep)) return skipped.missing++
+  const name = `${crypto.createHash('sha1').update(from).digest('hex')}${path.extname(from).toLowerCase()}`
+  const to = path.join(staged, 'artists', name)
   fs.mkdirSync(path.dirname(to), { recursive: true })
   if (!fs.existsSync(to)) fs.copyFileSync(from, to)
-  urlFor.set(id, `/photos/artists/${rel}`)
+  urlFor.set(id, `/photos/artists/${name}`)
 }
 for (const artist of artists) for (const image of artist.images || []) stage(image)
 for (const idea of ideas) for (const image of idea.images || []) stage(image)
@@ -130,8 +152,8 @@ function positions({ idea, linked }, rank) {
   return linked.map((id) => ordered.findIndex((m) => m.artist.id === id) + 1)
 }
 const tagOnly = (idea) => artists.map((a) => scoreArtistForIdea(a, idea)).sort(byScore)
-const blended = (weight, aggregate) => (idea) =>
-  (scoreArtistsForIdeaPhotos(idea, artists, getVec, { weight, aggregate }) || artists.map((a) => scoreArtistForIdea(a, idea))).sort(byScore)
+const blended = (weight, aggregate, clamp = false) => (idea) =>
+  (scoreArtistsForIdeaPhotos(idea, artists, getVec, { weight, aggregate, clamp }) || artists.map((a) => scoreArtistForIdea(a, idea))).sort(byScore)
 
 function metrics(subset, rank) {
   const ps = subset.flatMap((c) => positions(c, rank))
@@ -159,40 +181,43 @@ function paired(subset, rank) {
 }
 
 const WEIGHTS = [0.05, 0.1, 0.15, 0.25, 0.5, 1, 2, 4, 1000]
-const AGGREGATES = ['centroid', 'best']
+// Similarity measure × whether a below-average look costs points.
+const VARIANTS = ['centroid', 'best'].flatMap((aggregate) => [false, true].map((clamp) => ({
+  aggregate, clamp, label: `${aggregate}${clamp ? '+clamp' : ''}`,
+})))
 const fmt = (x) => (Number.isFinite(x) ? x.toFixed(3) : String(x))
 function table(label, subset) {
   if (!subset.length) return []
   console.log(`\n${label}: ${subset.length} ideas`)
-  console.log('scoring            links  R@3    R@5    MRR    meanRank  better/worse/same')
+  console.log('scoring                   links  R@3    R@5    MRR    meanRank  better/worse/same')
   const rows = [{ scoring: 'tags only', ...metrics(subset, tagOnly), pair: null }]
-  for (const aggregate of AGGREGATES) {
+  for (const { aggregate, clamp, label } of VARIANTS) {
     for (const weight of WEIGHTS) {
-      const rank = blended(weight, aggregate)
-      rows.push({ scoring: `${aggregate} w=${weight === 1000 ? 'photos only' : weight}`, weight, aggregate, ...metrics(subset, rank), pair: paired(subset, rank) })
+      const rank = blended(weight, aggregate, clamp)
+      rows.push({ scoring: `${label} w=${weight === 1000 ? 'photos' : weight}`, weight, aggregate, clamp, ...metrics(subset, rank), pair: paired(subset, rank) })
     }
   }
   for (const r of rows) {
     const pair = r.pair ? `${r.pair.better}/${r.pair.worse}/${r.pair.same}` : ''
-    console.log(`${r.scoring.padEnd(18)} ${String(r.links).padEnd(6)} ${fmt(r.recallAt3)}  ${fmt(r.recallAt5)}  ${fmt(r.mrr)}  ${fmt(r.meanRank).padEnd(8)}  ${pair}`)
+    console.log(`${r.scoring.padEnd(25)} ${String(r.links).padEnd(6)} ${fmt(r.recallAt3)}  ${fmt(r.recallAt5)}  ${fmt(r.mrr)}  ${fmt(r.meanRank).padEnd(8)}  ${pair}`)
   }
   return rows
 }
 
 // Leave-one-idea-out: the weight is chosen on the other Ideas (best MRR) and
 // scored on the held-out one, so the gain reported is out of sample.
-function leaveOneOut(subset, aggregate) {
+function leaveOneOut(subset, { aggregate, clamp }) {
   const chosen = []
   const held = []
   for (const c of subset) {
     const rest = subset.filter((x) => x !== c)
     let best = { mrr: metrics(rest, tagOnly).mrr, weight: 0 }
     for (const weight of WEIGHTS) {
-      const m = metrics(rest, blended(weight, aggregate)).mrr
+      const m = metrics(rest, blended(weight, aggregate, clamp)).mrr
       if (m > best.mrr + 1e-9) best = { mrr: m, weight }
     }
     chosen.push(best.weight)
-    held.push(...positions(c, best.weight ? blended(best.weight, aggregate) : tagOnly))
+    held.push(...positions(c, best.weight ? blended(best.weight, aggregate, clamp) : tagOnly))
   }
   const mrr = held.reduce((s, p) => s + 1 / p, 0) / held.length
   return { mrr, chosen }
@@ -200,15 +225,15 @@ function leaveOneOut(subset, aggregate) {
 
 console.log(`artists ${artists.length}, ideas ${ideas.length}, photos embedded ${urls.length - skipped.unreadable}`)
 console.log(`skipped photos: ${JSON.stringify(skipped)}; image ms each ${embedded.imageMsEach ?? 'cached'}`)
-console.log(`shipped defaults: weight ${VISUAL_WEIGHT}, ${VISUAL_AGGREGATE}`)
+console.log(`shipped defaults: weight ${VISUAL_WEIGHT}, ${VISUAL_AGGREGATE}, clamp ${VISUAL_CLAMP}`)
 const withNear = cases.map((c) => ({ ...c, near: nearestLinkedPhoto(c) }))
 const clean = withNear.filter((c) => c.near < DUPLICATE)
 const all = table('All ideas with photos and links', withNear)
 const cleanRows = table(`Excluding ideas whose photo is a linked artist's own (similarity >= ${DUPLICATE})`, clean)
-const loo = Object.fromEntries(AGGREGATES.map((a) => [a, clean.length > 1 ? leaveOneOut(clean, a) : null]))
+const loo = Object.fromEntries(VARIANTS.map((v) => [v.label, clean.length > 1 ? leaveOneOut(clean, v) : null]))
 if (clean.length > 1) {
   console.log(`\nLeave-one-idea-out (clean set), tags-only MRR ${fmt(metrics(clean, tagOnly).mrr)}:`)
-  for (const a of AGGREGATES) console.log(`  ${a}: held-out MRR ${fmt(loo[a].mrr)}, weights chosen ${JSON.stringify(loo[a].chosen)}`)
+  for (const { label } of VARIANTS) console.log(`  ${label}: held-out MRR ${fmt(loo[label].mrr)}, weights chosen ${JSON.stringify(loo[label].chosen)}`)
 }
 
 fs.writeFileSync(
@@ -223,7 +248,7 @@ fs.writeFileSync(
       idea: c.idea.title || c.idea.id,
       near: c.near,
       tagOnly: positions(c, tagOnly),
-      shipped: positions(c, blended(VISUAL_WEIGHT, VISUAL_AGGREGATE)),
+      shipped: positions(c, blended(VISUAL_WEIGHT, VISUAL_AGGREGATE, VISUAL_CLAMP)),
     })),
   }, null, 2),
 )

@@ -11,7 +11,8 @@ import { loadVectors, buildStyleIndex } from '../data/styleIndex'
 // `getVec` is null until the index has been read, and stays null when no artist
 // photo is indexed: Plan then ranks by tags alone, as it always has.
 // `missing` counts Idea photos not yet indexed while artists are; `match()`
-// embeds just those, on a tap.
+// embeds just those, on a tap. `unreadable` counts the ones a tap tried and
+// could not read (offline, or the photo is gone), so Plan can say so.
 const IDEAS_ID = '__idea_photos__'
 
 export default function useIdeaPhotoVectors(artists, ideas) {
@@ -31,9 +32,9 @@ export default function useIdeaPhotoVectors(artists, ideas) {
   }, [ideas])
   const source = useMemo(() => [...artists, { id: IDEAS_ID, images: ideaPhotos }], [artists, ideaPhotos])
   const [vectors, setVectors] = useState(null)
-  const [generation, setGeneration] = useState(0)
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState('')
+  const [tried, setTried] = useState(() => new Set())
 
   useEffect(() => {
     let alive = true
@@ -43,25 +44,31 @@ export default function useIdeaPhotoVectors(artists, ideas) {
     return () => {
       alive = false
     }
-  }, [source, generation])
+  }, [source])
 
-  const ideaIds = useMemo(() => new Set(ideaPhotos.map(refIdentity)), [ideaPhotos])
-  const artistIndexed = vectors ? [...vectors.keys()].some((id) => !ideaIds.has(id)) : false
+  // Checked against the artists' own photos: an Idea may reuse an artist's photo.
+  const artistIndexed = vectors
+    ? artists.some((artist) => (artist.images || []).some((image) => vectors.has(refIdentity(image))))
+    : false
   const getVec = useMemo(() => (vectors && artistIndexed ? vectorLookup(vectors) : null), [vectors, artistIndexed])
   const unindexed = getVec ? ideaPhotos.filter((image) => !getVec(image)) : []
+  const unreadable = unindexed.filter((image) => tried.has(refIdentity(image))).length
 
   async function match() {
     setError('')
     setProgress({ done: 0, total: unindexed.length })
     try {
       await buildStyleIndex([{ id: IDEAS_ID, images: unindexed }], { onProgress: setProgress })
+      // Re-read before clearing progress, so the prompt never flashes the
+      // photos that did index as unreadable.
+      setVectors(await loadVectors(source))
+      setTried(new Set(unindexed.map(refIdentity)))
     } catch (e) {
       console.error('[tattoo] idea photo index failed:', e)
-      setError('Could not read the photos. Check your connection and try again.')
+      setError('Could not compare the photos. Check your connection and try again.')
     }
     setProgress(null)
-    setGeneration((g) => g + 1)
   }
 
-  return { getVec, missing: unindexed.length, progress, error, match }
+  return { getVec, missing: unindexed.length, unreadable, progress, error, match }
 }

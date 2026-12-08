@@ -69,14 +69,14 @@ describe('Plan matches Ideas by their photos (#290)', () => {
     renderPlan()
     expect(names('Dot mandala')[0]).toMatch(/Liner/)
     await waitFor(() => expect(names('Dot mandala')).toHaveLength(1))
-    expect(screen.queryByRole('button', { name: /match.*photos/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
     expect(getEmbedder).not.toHaveBeenCalled()
   })
 
   it('offers a tap to match photos when artists are indexed but the Idea photo is not, without loading the model', async () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
     renderPlan()
-    const button = await screen.findByRole('button', { name: /match.*photos/i })
+    const button = await screen.findByRole('button', { name: /^compare$/i })
     expect(names('Dot mandala')).toHaveLength(1) // still tags only
     expect(getEmbedder).not.toHaveBeenCalled()
 
@@ -96,8 +96,25 @@ describe('Plan matches Ideas by their photos (#290)', () => {
     const dotty = within(list).getAllByRole('listitem')[0]
     expect(within(dotty).getByText(/close in look/i)).toBeInTheDocument()
     expect(dotty.querySelector('img')?.getAttribute('src') || '').toMatch(/dot1\.jpg$/)
-    expect(screen.queryByRole('button', { name: /match.*photos/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
     expect(getEmbedder).not.toHaveBeenCalled()
+  })
+
+  it('says which photos could not be read, and offers to try again', async () => {
+    for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
+    buildStyleIndex.mockImplementationOnce(async () => {}) // nothing could be embedded
+    renderPlan()
+    fireEvent.click(await screen.findByRole('button', { name: /^compare$/i }))
+    expect(await screen.findByText(/1 idea photo couldn't be read/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+
+  it('still offers to compare when an Idea reuses the only indexed artist photo', async () => {
+    index.set('path:/dot1.jpg', [1, 0, 0])
+    const idea = { ...photoIdea, images: ['/dot1.jpg', { key: 'user/u1/dot-ref.jpg', note: '' }] }
+    renderPlan([idea])
+    // Before the fix, the shared photo hid the artist index entirely.
+    expect(await screen.findByRole('button', { name: /^compare$/i })).toBeInTheDocument()
   })
 
   it('leaves an Idea without photos exactly as before', async () => {
@@ -105,6 +122,6 @@ describe('Plan matches Ideas by their photos (#290)', () => {
     renderPlan([{ ...photoIdea, images: [] }])
     await new Promise((r) => setTimeout(r, 0))
     expect(names('Dot mandala')).toEqual([expect.stringMatching(/Liner/)])
-    expect(screen.queryByRole('button', { name: /match.*photos/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
   })
 })

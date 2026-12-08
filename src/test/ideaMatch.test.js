@@ -111,6 +111,15 @@ describe('rankArtistsForIdeaPhotos', () => {
   })
 })
 
+describe('clamping the visual part', () => {
+  it('stops a far-looking artist losing points, so indexing never ranks them below an unindexed one', () => {
+    const scored = (clamp) => rankArtistsForIdeaPhotos(dotIdea, artists, getVec, { weight: 10, clamp })
+    const ids = (ms) => ms.map((m) => m.artist.id)
+    expect(ids(scored(false)).indexOf('liner')).toBeGreaterThan(ids(scored(false)).indexOf('blank'))
+    expect(ids(scored(true)).indexOf('liner')).toBeLessThan(ids(scored(true)).indexOf('blank'))
+  })
+})
+
 describe('artistsForIdeaPhotos', () => {
   it('is exactly artistsForIdea without indexed photos', () => {
     const idea = { ...dotIdea, linkedArtists: ['shader'], images: [] }
@@ -118,14 +127,16 @@ describe('artistsForIdeaPhotos', () => {
     expect(artistsForIdeaPhotos(idea, artists, null)).toEqual(artistsForIdea(idea, artists))
   })
 
-  it('keeps linked artists first and gives every row its closest photo', () => {
+  it('keeps linked artists first and shows the closest photo only for artists closer than average', () => {
     const idea = { ...dotIdea, linkedArtists: ['shader'] }
     const rows = artistsForIdeaPhotos(idea, artists, getVec, 3, { weight: 10 })
     // An unindexed artist counts as visually average, so it outranks liner,
     // whose photos are far from the Idea's.
     expect(rows.map((r) => r.artist.id)).toEqual(['shader', 'dotty', 'blank'])
-    expect(rows[0]).toMatchObject({ linked: true, closestImage: '/shade1.jpg' })
-    expect(rows[1]).toMatchObject({ linked: false, closestImage: '/dot1.jpg', overlapTags: [] })
+    expect(rows[0]).toMatchObject({ linked: true })
+    expect(rows[0].closestImage).toBeUndefined() // shader looks nothing like the Idea
+    expect(rows[1]).toMatchObject({ linked: false, closestImage: '/dot1.jpg', overlapTags: [], closeInLook: true })
+    expect(rows[2].closeInLook).toBeUndefined()
   })
 
   it('leaves the photo out for an artist with no indexed photos', () => {

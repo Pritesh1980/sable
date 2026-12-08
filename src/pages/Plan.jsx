@@ -25,7 +25,7 @@ import { nearbySoon, formatSpotDates, todayIso } from '../data/guestSpots'
 const rise = (step) => ({ animationDelay: `${step * 70}ms`, animationFillMode: 'both' })
 const artistLabel = (artist) => artist.name || `@${artist.handle}`
 
-function ArtistRow({ artist, linked, overlapTags, closestImage, spot }) {
+function ArtistRow({ artist, linked, overlapTags, closestImage, closeInLook, spot }) {
   const shared = overlapTags.length
   return (
     <li>
@@ -43,7 +43,7 @@ function ArtistRow({ artist, linked, overlapTags, closestImage, spot }) {
           <span className="flex flex-wrap items-center gap-x-2 font-mono text-[0.6875rem] tracking-widest text-cream-muted mt-0.5">
             {linked && <span className="text-accent uppercase">Linked</span>}
             {shared > 0 && <span>{shared} shared {shared === 1 ? 'style' : 'styles'}</span>}
-            {!linked && shared === 0 && closestImage && <span>Close in look</span>}
+            {closeInLook && <span>Close in look</span>}
           </span>
           {spot && (
             <span className="flex items-center gap-1 font-mono text-[0.6875rem] text-accent/90 tracking-wide mt-0.5 truncate">
@@ -104,30 +104,27 @@ function IdeaCard({ idea, artists, getVec, nearbyByArtist, step }) {
 }
 
 // Shown only when the artists are in the style index but some Ideas' photos
-// are not. Embedding them is a tap, because it may download the model.
-function MatchIdeaPhotos({ missing, progress, error, match }) {
+// are not. Comparing them is a tap, because the first run downloads the model.
+function MatchIdeaPhotos({ missing, unreadable, progress, error, match }) {
   if (!missing && !progress && !error) return null
+  const photos = missing === 1 ? '1 idea photo' : `${missing} idea photos`
+  let text
+  if (progress) text = `Comparing idea photos… ${progress.done}/${progress.total}`
+  else if (unreadable) text = `${unreadable === missing ? photos : `${unreadable} of ${photos}`} couldn't be read. They may need a connection.`
+  else text = `Compare ${photos} with your artists' work, so look counts as well as styles. Runs on this phone; the first time downloads the style model.`
   return (
-    <div className="mt-6 border border-ink-border rounded-xs p-4">
-      {progress ? (
-        <p role="status" className="font-body text-sm text-cream">
-          Reading idea photos… {progress.done}/{progress.total}
-        </p>
-      ) : (
-        <>
-          <p className="font-body text-sm text-cream-muted leading-relaxed">
-            Your ideas have {missing === 1 ? 'a photo' : `${missing} photos`} the style index hasn't seen. Add {missing === 1 ? 'it' : 'them'} to match artists by look as well as styles. It runs on this device.
-          </p>
-          <button
-            type="button"
-            onClick={match}
-            className="mt-3 min-h-11 px-4 border border-ink-border hover:border-accent rounded-xs font-body text-sm text-cream transition-colors"
-          >
-            Match by photos too
-          </button>
-        </>
+    <div className="mt-6 flex items-center justify-between gap-3 border-y border-ink-border py-3">
+      <p role={progress ? 'status' : undefined} className="font-body text-sm text-cream-muted leading-snug min-w-0">{text}</p>
+      {!progress && (
+        <button
+          type="button"
+          onClick={match}
+          className="shrink-0 min-h-11 px-3 border border-ink-border hover:border-accent rounded-xs font-body text-sm text-cream transition-colors"
+        >
+          {unreadable ? 'Try again' : 'Compare'}
+        </button>
       )}
-      {error && <p role="alert" className="font-body text-sm text-accent mt-3">{error}</p>}
+      {error && <p role="alert" className="font-body text-sm text-accent">{error}</p>}
     </div>
   )
 }
@@ -149,7 +146,7 @@ export default function Plan({ artists = [], ideas = [], setArtists = () => {}, 
         <header className="animate-slide-up motion-reduce:animate-none" style={rise(0)}>
           <h1 className="font-display text-5xl text-cream leading-none tracking-tight">Plan</h1>
           <p className="font-body text-sm text-cream-muted leading-relaxed mt-4 max-w-prose">
-            Which artist for which idea. Each open idea sits beside the saved artists who suit it: the ones you linked, then the most shared styles and, once the style index has seen its photos, the closest in look, then your rank.
+            Which artist for which idea. Each open idea sits beside the saved artists who suit it: the ones you linked, then the best by shared styles and look, then your rank.
           </p>
         </header>
 

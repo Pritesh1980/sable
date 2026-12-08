@@ -16,6 +16,11 @@ import { matchArtistsForIdea, scoreArtistForIdea, artistsForIdea } from './plann
 
 export const VISUAL_WEIGHT = 1
 export const VISUAL_AGGREGATE = 'centroid'
+// Whether looking further from the Idea than average costs an artist points,
+// or only looking closer earns them (the eval compares both).
+export const VISUAL_CLAMP = false
+// A row says "Close in look" one standard deviation above the average artist.
+export const CLOSE_IN_LOOK_Z = 1
 const TAG_POINTS = 10
 
 export function ideaPhotoVectors(idea, getVec) {
@@ -74,7 +79,7 @@ export const byScore = (a, b) => b.score - a.score || (a.artist.rank || 999) - (
 // tag match (scoreArtistForIdea) plus, for indexed artists, the visual part.
 // An artist with no indexed photos counts as visually average (z = 0). Null
 // when there is nothing visual to score, so callers fall back to tags alone.
-export function scoreArtistsForIdeaPhotos(idea, artists = [], getVec, { weight = VISUAL_WEIGHT, aggregate } = {}) {
+export function scoreArtistsForIdeaPhotos(idea, artists = [], getVec, { weight = VISUAL_WEIGHT, aggregate, clamp = VISUAL_CLAMP } = {}) {
   const scores = visualScores(ideaPhotoVectors(idea, getVec), artists, getVec, { aggregate })
   if (!scores.size) return null
   const z = zScores(scores)
@@ -85,7 +90,7 @@ export function scoreArtistsForIdeaPhotos(idea, artists = [], getVec, { weight =
     const visualZ = z.get(artist.id)
     return {
       ...match,
-      score: match.score + weight * TAG_POINTS * visualZ,
+      score: match.score + weight * TAG_POINTS * (clamp ? Math.max(0, visualZ) : visualZ),
       similarity: visual.similarity,
       visualZ,
       closestImage: visual.closestImage,
@@ -105,8 +110,10 @@ export function rankArtistsForIdeaPhotos(idea, artists = [], getVec, options = {
     .sort(byScore)
 }
 
-// Plan's rows (artistsForIdea's shape, plus `closestImage` where the artist has
-// indexed photos): linked artists first, then the best unlinked matches.
+// Plan's rows (artistsForIdea's shape), linked artists first, then the best
+// unlinked matches. A row whose artist looks closer to the Idea than average
+// carries `closestImage`, their photo nearest the Idea's (otherwise Plan keeps
+// their usual photo), and `closeInLook` when clearly closer.
 export function artistsForIdeaPhotos(idea, artists = [], getVec, count = 3, options = {}) {
   const ideaVecs = ideaPhotoVectors(idea, getVec)
   const scores = visualScores(ideaVecs, artists, getVec, options)
@@ -117,10 +124,11 @@ export function artistsForIdeaPhotos(idea, artists = [], getVec, count = 3, opti
   // A linked artist that doesn't qualify on its own still leads, scored as is.
   const linkedRest = artists
     .filter((a) => linkedIds.has(a.id) && !rankedIds.has(a.id))
-    .map((artist) => ({ ...scoreArtistForIdea(artist, idea), closestImage: scores.get(artist.id)?.closestImage }))
+    .map((artist) => ({ ...scoreArtistForIdea(artist, idea), visualZ: 0 }))
   const row = (m, linked) => {
     const r = { artist: m.artist, linked, overlapTags: m.overlapTags }
-    if (m.closestImage) r.closestImage = m.closestImage
+    if (m.closestImage && m.visualZ > 0) r.closestImage = m.closestImage
+    if (m.visualZ >= CLOSE_IN_LOOK_Z) r.closeInLook = true
     return r
   }
   const linked = [...ranked.filter((m) => linkedIds.has(m.artist.id)), ...linkedRest.sort(byScore)].map((m) => row(m, true))
