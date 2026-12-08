@@ -5,6 +5,7 @@ import {
   buildWallIdeaDraft,
   canUseInIdea,
   filterLibraryPhotoItems,
+  ideaContainsWallPhoto,
   wallIdeaDefaultNote,
   wallIdeaImageRef,
 } from '../data/wallIdeas'
@@ -140,10 +141,23 @@ describe('appendWallPhotoToIdea', () => {
     })
     expect(updated[1]).toBe(ideas[1])
 
-    // Does not duplicate linkedArtists if already present
-    const again = appendWallPhotoToIdea(updated, 'i1', item, { note: 'Second angle', linkArtist: true })
+    // Does not duplicate the same photo if already in the idea (still links unlinked artist)
+    const duplicate = appendWallPhotoToIdea(updated, 'i1', item, { note: 'Duplicate attempt', linkArtist: true })
+    expect(duplicate[0].images).toEqual(updated[0].images)
+
+    // Appends a second distinct photo without duplicating linkedArtists
+    const secondItem = { ...item, image: { key: 'user/u1/artists/mora/2.jpg' } }
+    const again = appendWallPhotoToIdea(updated, 'i1', secondItem, { note: 'Second angle', linkArtist: true })
     expect(again[0].linkedArtists).toEqual(['vesper', 'mora'])
     expect(again[0].images).toHaveLength(3)
+  })
+
+  it('detects existing photos in an idea using canonical identity (including mapped blob URLs)', () => {
+    registerBlobUrl('user/u1/artists/mora/1.jpg', 'blob:mora-1')
+    const idea = { id: 'i1', images: [{ key: 'user/u1/artists/mora/1.jpg' }] }
+    expect(ideaContainsWallPhoto(idea, { image: { url: 'blob:mora-1' } })).toBe(true)
+    expect(ideaContainsWallPhoto(idea, { image: { key: 'user/u1/artists/mora/2.jpg' } })).toBe(false)
+    expect(ideaContainsWallPhoto(idea, { image: 'blob:unsaved' })).toBe(false)
   })
 
   it('returns original ideas unchanged when target idea is missing or image is un-storable', () => {

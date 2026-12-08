@@ -77,7 +77,7 @@ export default function LibraryPhotoPicker({
   return (
     // Keep below UndoToast (z-[60]) so an active remove-photo Undo remains clickable,
     // while staying above IdeaModal and Nav (z-50).
-    <div className="fixed inset-0 z-[55] flex items-end justify-center bg-ink-black/80 p-3 sm:items-center">
+    <div className="fixed inset-0 z-[55] flex items-end justify-center bg-ink-black/80 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] sm:items-center">
       <section
         ref={(node) => { focusRef.current = node; escapeRef.current = node }}
         tabIndex={-1}
@@ -192,7 +192,7 @@ export default function LibraryPhotoPicker({
           )}
         </div>
 
-        <footer className="shrink-0 space-y-2 border-t border-ink-border p-4">
+        <footer className="shrink-0 space-y-2 border-t border-ink-border px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {selectedItems.length > 0 && hasAnyNote && (
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-cream">
               <input

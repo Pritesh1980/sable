@@ -153,11 +153,15 @@ describe('WallViewer → Idea bridge', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /use in idea/i })[0])
     const dialog = screen.getByRole('dialog', { name: 'Use in idea' })
     expect(dialog).toBeInTheDocument()
+    expect(dialog.parentElement.className).toContain('env(safe-area-inset-bottom)')
+    // Pre-mounted status live region exists empty before adding so iOS VoiceOver hears the update
+    const liveStatus = screen.getByRole('status')
+    expect(liveStatus).toHaveTextContent('')
 
-    // Search away, then re-select Botanical study
+    // Search away, then re-select Botanical study via radiogroup semantics
     fireEvent.change(within(dialog).getByRole('searchbox', { name: 'Search ideas' }), { target: { value: 'Botanical' } })
-    expect(within(dialog).queryByRole('button', { name: 'Back piece' })).not.toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Botanical study' }))
+    expect(within(dialog).queryByRole('radio', { name: 'Back piece' })).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Botanical study' }))
 
     expect(within(dialog).getByRole('textbox', { name: 'Reference note' })).toHaveValue('From @mora.blackfern')
     const linkCheckbox = within(dialog).getByRole('checkbox', { name: /also link @mora\.blackfern to this idea/i })
@@ -166,12 +170,20 @@ describe('WallViewer → Idea bridge', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add image to idea' }))
 
     expect(screen.queryByRole('dialog', { name: 'Use in idea' })).not.toBeInTheDocument()
-    // Viewer stays open and shows status receipt with Open idea
+    // Viewer stays open and updates the mounted live region + visual Open idea banner
     expect(screen.getByRole('dialog', { name: /Mora Vane — image 1 of 1/i })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Added to Botanical study')
+    expect(screen.getAllByText('Added to Botanical study')).toHaveLength(2)
 
     expect(spy.ideas[0].images).toEqual([{ key: 'user/u1/artists/mora/1.jpg', note: 'From @mora.blackfern' }])
     expect(spy.ideas[0].linkedArtists).toEqual(['mora'])
+
+    // Reopening Use in idea shows Botanical study disabled because it already holds this photo
+    fireEvent.click(screen.getAllByRole('button', { name: /use in idea/i })[0])
+    const reopenDialog = screen.getByRole('dialog', { name: 'Use in idea' })
+    const alreadyOption = within(reopenDialog).getByRole('radio', { name: 'Botanical study, already has this photo' })
+    expect(alreadyOption).toBeDisabled()
+    fireEvent.click(within(reopenDialog).getByRole('button', { name: 'Cancel' }))
 
     fireEvent.click(screen.getByRole('button', { name: 'Open idea' }))
     expect(await screen.findByDisplayValue('Botanical study')).toBeInTheDocument()
@@ -249,11 +261,11 @@ describe('WallViewer → Idea bridge', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: /use in idea/i })[0])
     const dialog = screen.getByRole('dialog', { name: 'Use in idea' })
-    expect(within(dialog).getByRole('button', { name: 'New idea' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add to existing idea' }))
+    expect(within(dialog).getByRole('radio', { name: 'New idea' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Add to existing idea' }))
     expect(within(dialog).getByText(/No saved ideas yet/i)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Add image to idea' })).toBeDisabled()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'New idea' }))
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'New idea' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create idea' }))
 
     const titleInput = await screen.findByPlaceholderText('Idea title…')
@@ -369,6 +381,8 @@ describe('Brief IdeaModal → LibraryPhotoPicker', () => {
 
     const picker = screen.getByRole('dialog', { name: 'Choose from library' })
     expect(picker).toBeInTheDocument()
+    expect(picker.parentElement.className).toContain('env(safe-area-inset-bottom)')
+    expect(within(picker).getByRole('button', { name: 'Add photo' }).closest('footer').className).toContain('env(safe-area-inset-bottom)')
     // Favourites tab is active by default and disables photos already in the idea
     expect(within(picker).getByRole('button', { name: /Favourites \(1\)/ })).toHaveAttribute('aria-pressed', 'true')
     expect(within(picker).getByRole('button', { name: 'Photo 1 by @mora.blackfern, already in this idea' })).toBeDisabled()

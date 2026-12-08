@@ -638,9 +638,13 @@ export default function WallViewer({
         </div>
       )}
 
+      {/* Keep the live region mounted so screen readers announce status text updates reliably. */}
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {ideaNotice?.message || ''}
+      </p>
+
       {ideaNotice && (
         <div
-          role="status"
           className="absolute top-[calc(max(1rem,env(safe-area-inset-top))+3.75rem)] left-4 right-4 sm:top-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-max sm:max-w-md z-20 bg-v2-surface border border-v2-hairline rounded-xs px-3 py-1 flex items-center gap-3 font-v2-ui text-sm text-v2-cream pointer-events-auto"
         >
           <span className="min-w-0 flex-1 break-words">{ideaNotice.message}</span>

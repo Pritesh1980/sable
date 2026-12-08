@@ -16,7 +16,7 @@ import RankBoard from './RankBoard'
 import { backend } from '../backend'
 import { createConceptIdeaHandoff } from '../data/conceptIdeaHandoff'
 import { randomId } from '../data/randomId'
-import { appendWallPhotoToIdea, buildWallIdeaDraft, canUseInIdea } from '../data/wallIdeas'
+import { appendWallPhotoToIdea, buildWallIdeaDraft, canUseInIdea, ideaContainsWallPhoto } from '../data/wallIdeas'
 import { SUGGESTED_ARTISTS } from '../data/suggestions'
 import { discoverArtistsWithGemini } from '../data/discovery'
 import { uploadImages } from '../hooks/useImageUpload'
@@ -214,10 +214,14 @@ export default function WallView({ artists = [], wallArtists = artists, ideas = 
         setIdeaError('That idea is no longer available. Choose another.')
         return
       }
+      const alreadyPresent = ideaContainsWallPhoto(target, ideaItem)
       setIdeas((prev) => appendWallPhotoToIdea(prev, ideaId, ideaItem, { note, linkArtist }))
       setIdeaItem(null)
       setIdeaError('')
-      setIdeaNotice({ message: `Added to ${target.title || 'Untitled idea'}`, ideaId })
+      setIdeaNotice({
+        message: `${alreadyPresent ? 'Already in' : 'Added to'} ${target.title || 'Untitled idea'}`,
+        ideaId,
+      })
       return
     }
     try {

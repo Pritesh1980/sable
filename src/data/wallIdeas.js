@@ -56,9 +56,24 @@ export function buildWallIdeaDraft(item, { id, note, linkArtist = true } = {}) {
   }
 }
 
+function canonicalIdentity(img) {
+  return refIdentity(wallIdeaImageRef(img) || img)
+}
+
 /**
- * Appends a Wall photo reference (and optionally links its artist without
- * duplicating existing links) onto an existing Idea in `ideas`.
+ * Returns true if `idea` already holds a reference with the same canonical
+ * image identity as `itemOrImage`.
+ */
+export function ideaContainsWallPhoto(idea, itemOrImage) {
+  const targetId = canonicalIdentity(itemOrImage?.image ?? itemOrImage)
+  if (!targetId) return false
+  return normalizeReferenceImages(idea?.images).some((img) => canonicalIdentity(img) === targetId)
+}
+
+/**
+ * Appends a Wall photo reference (without duplicating an existing matching
+ * image, and optionally linking its artist without duplicating existing links)
+ * onto an existing Idea in `ideas`.
  */
 export function appendWallPhotoToIdea(ideas = [], ideaId, item, { note, linkArtist = false } = {}) {
   const ref = wallIdeaImageRef(item?.image)
@@ -66,8 +81,12 @@ export function appendWallPhotoToIdea(ideas = [], ideaId, item, { note, linkArti
   const entry = { ...ref, note: resolvedNoteText(item, note) }
   return ideas.map((idea) => {
     if (idea.id !== ideaId) return idea
+    const alreadyPresent = ideaContainsWallPhoto(idea, ref)
     const currentArtists = idea.linkedArtists || []
     const shouldLink = Boolean(linkArtist && item?.artistId && !currentArtists.includes(item.artistId))
+    if (alreadyPresent) {
+      return shouldLink ? { ...idea, linkedArtists: [...currentArtists, item.artistId] } : idea
+    }
     return {
       ...idea,
       images: [...normalizeReferenceImages(idea.images), entry],
@@ -80,10 +99,6 @@ export function appendWallPhotoToIdea(ideas = [], ideaId, item, { note, linkArti
  * Collects deduplicated, persistable photos from the user's ranked artists and
  * saved Wall photos, annotated with Favourite status and Idea membership.
  */
-function canonicalIdentity(img) {
-  return refIdentity(wallIdeaImageRef(img) || img)
-}
-
 export function buildLibraryPhotoItems({ artists = [], saved = [], favourites = [], existingImages = [] } = {}) {
   const favIds = new Set(
     (favourites || [])
