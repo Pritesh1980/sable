@@ -280,10 +280,13 @@ Things this suite taught that are easy to get wrong:
 
 ### Supabase keepalive
 
-The free-tier Supabase project pauses after about a week without database activity.
+The free-tier Supabase project pauses after low database activity over 7 days; Supabase
+says "a few user requests to the database each day" is typically enough.
 `.github/workflows/supabase-keepalive.yml` makes one read-only PostgREST query
-(`collections?select=id&limit=1`) every 3 days. Row-level security returns no rows to
-the anon key, but the query still reaches Postgres, which is what counts as activity.
+(`collections?select=id&limit=1`) every 6 hours. Once every 3 days was too few: every
+run passed and Supabase still sent a pause warning (#288). Row-level security returns
+no rows to the anon key, but the query still reaches Postgres. If a warning arrives even
+at this rate, Supabase isn't counting the empty read, and the ping needs to do real work.
 It needs two repository secrets, added by the owner: `SUPABASE_URL` and
 `SUPABASE_ANON_KEY` (the anon key, never the service-role key). To test it, open
 Actions → Supabase keepalive → Run workflow. Any non-2xx response fails the job and
