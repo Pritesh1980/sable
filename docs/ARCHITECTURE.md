@@ -608,10 +608,12 @@ flowchart TB
   SIG["Taste signal<br/>from rank history"]
   OUT1["Similar-ink artist matching"]
   OUT2["Concept to artist matching"]
+  OUT3["Idea photos to artist matching<br/>(Plan, blended with tags)"]
   MODEL["Hosted CLIP model and processor"]
   IMG --> EMB --> IDX
   IDX --> OUT1
   IDX --> OUT2
+  IDX --> OUT3
   SIG --> OUT1
   MODEL -- "on-demand download; WebGPU / WASM inference locally" --> EMB
 ```
@@ -630,7 +632,16 @@ costs time, never data.
 downloaded, and remote reference URLs may need fetching. Reference pixels are not
 uploaded to a model service to compute embeddings.
 
-Relevant modules: `src/data/embeddings.js`, `taste.js`, `styleIndex.js`, `embedder.js`.
+Plan (#290) blends tag overlap with how close an Idea's reference photos sit to each
+artist's photos (`src/data/ideaMatch.js`, pure). The visual part is a z-score across the
+indexed artists, so CLIP's narrow raw range can't swamp or vanish against the tag score,
+and its weight was set by an offline eval on the owner's own Ideas
+(`scripts/ideaMatchEval/`), not guessed. Plan only *reads* the index on open
+(`useIdeaPhotoVectors`); Idea photos are embedded under their stored key on a tap, and
+with no index or no indexed Idea photo the ranking is exactly the tag-only one.
+
+Relevant modules: `src/data/embeddings.js`, `taste.js`, `styleIndex.js`, `embedder.js`,
+`ideaMatch.js`.
 
 ---
 

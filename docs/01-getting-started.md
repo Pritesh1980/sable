@@ -184,6 +184,15 @@ says how many styles it shares, and a pin marks an artist with a guest spot near
 soon. An idea with no styles yet asks for some. Tap an idea to edit it, or an artist
 to open their page.
 
+**Matching by photos.** Once the style index is built (Artists → any artist →
+**Similar ink**), Plan can also compare an idea's reference photos with your artists'
+work. If some idea photos aren't in the index yet, a **Match by photos too** button
+adds them, on this device; nothing happens until you tap it, because the first run
+downloads the model. After that, an artist whose work looks closer to the idea moves
+up, each row shows that artist's photo closest to the idea, and an artist who is
+there only on looks says **Close in look**. Ideas without photos, and phones without
+the index, are matched by styles as before.
+
 Below the ideas, **Nearby soon** lists guest spots by your artists coming up near
 Milton Keynes; its **Within** setting also decides which artists get the pin. A small
 **Nearby soon** chip also sits in the Artists heading.

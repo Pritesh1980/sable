@@ -149,7 +149,7 @@ export default function Plan({ artists = [], ideas = [], setArtists = () => {}, 
         <header className="animate-slide-up motion-reduce:animate-none" style={rise(0)}>
           <h1 className="font-display text-5xl text-cream leading-none tracking-tight">Plan</h1>
           <p className="font-body text-sm text-cream-muted leading-relaxed mt-4 max-w-prose">
-            Which artist for which idea. Each open idea sits beside the saved artists who suit it: the ones you linked, then the most shared styles, then your rank.
+            Which artist for which idea. Each open idea sits beside the saved artists who suit it: the ones you linked, then the most shared styles and, once the style index has seen its photos, the closest in look, then your rank.
           </p>
         </header>
 

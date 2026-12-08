@@ -158,7 +158,7 @@ function paired(subset, rank) {
   return tally
 }
 
-const WEIGHTS = [0.1, 0.25, 0.5, 1, 2, 4, 1000]
+const WEIGHTS = [0.05, 0.1, 0.15, 0.25, 0.5, 1, 2, 4, 1000]
 const AGGREGATES = ['centroid', 'best']
 const fmt = (x) => (Number.isFinite(x) ? x.toFixed(3) : String(x))
 function table(label, subset) {

@@ -159,7 +159,8 @@ The Artists page keeps its own ranking tools for when you're already there organ
 
 - The Wall's **Top 5** and the order of every Artists view.
 - Artist suggestions on **Plan**, in **Ideas** and in **AI**: shared styles come first, and
-  rank breaks the ties.
+  rank breaks the ties. On Plan, an idea's photos can also move artists up once the
+  style index has seen them.
 - Your **taste**: higher-ranked artists count for more in **Similar ink**, the taste line and
   the **taste map**.
 - **Your taste over time** on Plan, which notes rank changes once a day.
