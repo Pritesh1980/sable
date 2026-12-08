@@ -6,7 +6,7 @@ import GlCrossfade from './GlCrossfade'
 import ViewerSheetToggle from './ViewerSheetToggle'
 import useWallKeyboard from '../hooks/useWallKeyboard'
 import useIdleFade from '../hooks/useIdleFade'
-import useDialogFocus, { useFocusOnOpen } from '../hooks/useDialogFocus'
+import useDialogFocus, { isTopmostDialog, useFocusOnOpen } from '../hooks/useDialogFocus'
 import useMediaQuery from '../hooks/useMediaQuery'
 import useSwipeTap from '../hooks/useSwipeTap'
 import useViewportZoomed from '../hooks/useViewportZoomed'
@@ -280,17 +280,20 @@ export default function WallViewer({
     if (open && current) onIndexChange?.(current)
   }, [open, current, onIndexChange])
 
-  // Paste (⌘V) with the viewer open adds the pasted image to the artist
-  // currently in view.
+  // Paste (⌘V) with the viewer topmost adds the pasted image to the artist
+  // currently in view, ignoring pastes directed at stacked dialogs or inputs.
   useEffect(() => {
     if (!open || !onPasteImage || !current?.artistId) return undefined
     function handlePaste(e) {
+      if (!dialogRef.current || !isTopmostDialog(dialogRef.current)) return
+      const target = e.target instanceof Element ? e.target : document.activeElement
+      if (target && (target.matches?.('input, textarea, select') || target.isContentEditable)) return
       const file = Array.from(e.clipboardData?.files || [])[0]
       if (file) onPasteImage(current.artistId, file)
     }
     window.addEventListener('paste', handlePaste)
     return () => window.removeEventListener('paste', handlePaste)
-  }, [open, onPasteImage, current])
+  }, [open, onPasteImage, current, dialogRef])
 
   const artistItems = useMemo(
     () => items.filter((i) => i.artistId === current?.artistId),

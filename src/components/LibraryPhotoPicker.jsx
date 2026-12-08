@@ -75,7 +75,9 @@ export default function LibraryPhotoPicker({
   }
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-ink-black/80 p-3 sm:items-center">
+    // Keep below UndoToast (z-[60]) so an active remove-photo Undo remains clickable,
+    // while staying above IdeaModal and Nav (z-50).
+    <div className="fixed inset-0 z-[55] flex items-end justify-center bg-ink-black/80 p-3 sm:items-center">
       <section
         ref={(node) => { focusRef.current = node; escapeRef.current = node }}
         tabIndex={-1}
@@ -134,9 +136,10 @@ export default function LibraryPhotoPicker({
                 const selectionOrder = selectedIds.indexOf(item.id)
                 const isSelected = selectionOrder !== -1
                 const caption = item.handle ? `@${item.handle}` : item.artistName
-                const tileLabel = item.alreadyInIdea
-                  ? `${caption}, already in this idea`
-                  : `${isSelected ? 'Deselect' : 'Select'} photo from ${caption}`
+                const baseLabel = item.savedId
+                  ? `Saved photo ${item.photoNumber}${item.note ? `: ${item.note}` : ''}`
+                  : `Photo ${item.photoNumber} by ${caption}`
+                const tileLabel = item.alreadyInIdea ? `${baseLabel}, already in this idea` : baseLabel
 
                 return (
                   <button

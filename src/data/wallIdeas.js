@@ -1,5 +1,5 @@
 import { STYLE_TAGS } from './artists'
-import { favouriteIdentities, favouriteRef } from './favourites'
+import { favouriteRef } from './favourites'
 import { refIdentity } from './imageRef'
 import { normalizeReferenceImages } from './referenceImages'
 import { buildWallItems } from './wall'
@@ -80,11 +80,19 @@ export function appendWallPhotoToIdea(ideas = [], ideaId, item, { note, linkArti
  * Collects deduplicated, persistable photos from the user's ranked artists and
  * saved Wall photos, annotated with Favourite status and Idea membership.
  */
+function canonicalIdentity(img) {
+  return refIdentity(wallIdeaImageRef(img) || img)
+}
+
 export function buildLibraryPhotoItems({ artists = [], saved = [], favourites = [], existingImages = [] } = {}) {
-  const favIds = favouriteIdentities(favourites)
+  const favIds = new Set(
+    (favourites || [])
+      .map((record) => canonicalIdentity(record?.image))
+      .filter(Boolean)
+  )
   const existingIds = new Set(
     normalizeReferenceImages(existingImages)
-      .map((img) => refIdentity(img))
+      .map((img) => canonicalIdentity(img))
       .filter(Boolean)
   )
   const rankedArtists = [...artists].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
@@ -95,11 +103,13 @@ export function buildLibraryPhotoItems({ artists = [], saved = [], favourites = 
 
   const seen = new Set()
   const out = []
+  let savedNumber = 0
   for (const entry of candidates) {
     const ref = wallIdeaImageRef(entry.image)
-    const id = refIdentity(entry.image)
+    const id = ref ? refIdentity(ref) : null
     if (!ref || !id || seen.has(id)) continue
     seen.add(id)
+    const photoNumber = entry.savedId ? ++savedNumber : entry.imageIndex + 1
     out.push({
       id,
       ref,
@@ -111,6 +121,7 @@ export function buildLibraryPhotoItems({ artists = [], saved = [], favourites = 
       savedId: entry.savedId || null,
       note: entry.note || '',
       defaultNote: wallIdeaDefaultNote(entry),
+      photoNumber,
       isFavourite: favIds.has(id),
       alreadyInIdea: existingIds.has(id),
     })

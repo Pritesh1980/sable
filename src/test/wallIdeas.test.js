@@ -199,4 +199,32 @@ describe('buildLibraryPhotoItems & filterLibraryPhotoItems', () => {
     expect(filterLibraryPhotoItems(items, { tab: 'all', query: 'blackwork' }).map((i) => i.artistId)).toEqual(['b'])
     expect(filterLibraryPhotoItems(items, { tab: 'all', query: 'collarbone' }).map((i) => i.savedId)).toEqual(['s1'])
   })
+
+  it('canonicalizes mapped blob display URLs across favourites, duplicates, and existing idea images, and assigns per-group photo numbers', () => {
+    registerBlobUrl('user/u1/artists/a/2.jpg', 'blob:alpha-2')
+    const items = buildLibraryPhotoItems({
+      artists: [
+        {
+          id: 'a',
+          rank: 1,
+          name: 'Alpha Studio',
+          handle: 'alpha.tat',
+          tags: ['fine-line'],
+          images: [{ key: 'user/u1/artists/a/1.jpg' }, { url: 'blob:alpha-2' }],
+        },
+      ],
+      saved: [
+        { id: 's1', image: { key: 'user/u1/saved/s1/1.jpg' }, note: 'Moth', addedAt: '2026-10-05T00:00:00.000Z' },
+        { id: 's2', image: { url: 'blob:alpha-2' }, note: 'Duplicate mapped display URL', addedAt: '2026-10-06T00:00:00.000Z' },
+      ],
+      favourites: [{ id: 'f1', image: { url: 'blob:alpha-2' } }],
+      existingImages: [{ url: 'blob:alpha-2', note: 'Already added via mapped blob URL' }],
+    })
+
+    expect(items.map((i) => ({ id: i.id, photoNumber: i.photoNumber, isFavourite: i.isFavourite, alreadyInIdea: i.alreadyInIdea }))).toEqual([
+      { id: 'key:user/u1/artists/a/1.jpg', photoNumber: 1, isFavourite: false, alreadyInIdea: false },
+      { id: 'key:user/u1/artists/a/2.jpg', photoNumber: 2, isFavourite: true, alreadyInIdea: true },
+      { id: 'key:user/u1/saved/s1/1.jpg', photoNumber: 1, isFavourite: false, alreadyInIdea: false },
+    ])
+  })
 })

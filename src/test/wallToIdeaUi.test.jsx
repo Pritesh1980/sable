@@ -7,6 +7,8 @@ import { UndoProvider } from '../context/UndoContext'
 import { createOwnerScope } from '../backend/ownerScope'
 import { registerBlobUrl, clearBlobUrls } from '../data/blobUrls'
 import WallView from '../components/WallView'
+import WallViewer from '../components/WallViewer'
+import WallIdeaDialog from '../components/WallIdeaDialog'
 import Brief from '../pages/Brief'
 
 vi.mock('../data/styleIndex', () => ({
@@ -270,10 +272,65 @@ describe('WallViewer → Idea bridge', () => {
       images: [{ key: 'user/u1/artists/mora/1.jpg', note: 'From @mora.blackfern' }],
     })
   })
+
+  it('ignores window image paste while Use in idea is open and restores paste once closed', () => {
+    const onPasteImage = vi.fn()
+    const item = {
+      artistId: 'mora',
+      artistName: 'Mora Vane',
+      handle: 'mora.blackfern',
+      styles: ['fine-line'],
+      image: { key: 'user/u1/artists/mora/1.jpg' },
+      imageIndex: 0,
+    }
+
+    function ViewerWithIdeaDialog() {
+      const [ideaOpen, setIdeaOpen] = useState(true)
+      return (
+        <MemoryRouter>
+          <UndoProvider>
+            <WallViewer
+              items={[item]}
+              initialIndex={0}
+              open
+              onClose={() => {}}
+              onPasteImage={onPasteImage}
+              onUseInIdea={() => setIdeaOpen(true)}
+            />
+            {ideaOpen && (
+              <WallIdeaDialog
+                item={item}
+                ideas={[]}
+                onClose={() => setIdeaOpen(false)}
+                onConfirm={() => setIdeaOpen(false)}
+              />
+            )}
+          </UndoProvider>
+        </MemoryRouter>
+      )
+    }
+
+    render(<ViewerWithIdeaDialog />)
+    const dialog = screen.getByRole('dialog', { name: 'Use in idea' })
+    const noteInput = within(dialog).getByRole('textbox', { name: 'Reference note' })
+    noteInput.focus()
+
+    const file = new File(['img'], 'clip.png', { type: 'image/png' })
+    fireEvent.paste(noteInput, { clipboardData: { files: [file] } })
+    fireEvent.paste(window, { clipboardData: { files: [file] } })
+    expect(onPasteImage).not.toHaveBeenCalled()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog', { name: 'Use in idea' })).toBeNull()
+
+    fireEvent.paste(window, { clipboardData: { files: [file] } })
+    expect(onPasteImage).toHaveBeenCalledTimes(1)
+    expect(onPasteImage).toHaveBeenCalledWith('mora', file)
+  })
 })
 
 describe('Brief IdeaModal → LibraryPhotoPicker', () => {
-  function BriefHarness({ initialIdeas, favourites = FAVOURITES }) {
+  function BriefHarness({ initialIdeas, favourites = FAVOURITES, artists = ARTISTS }) {
     const [ideas, setIdeas] = useState(initialIdeas)
     useEffect(() => {
       spy.briefIdeas = ideas
@@ -282,7 +339,7 @@ describe('Brief IdeaModal → LibraryPhotoPicker', () => {
     return (
       <MemoryRouter initialEntries={['/brief']}>
         <UndoProvider>
-          <Brief ideas={ideas} setIdeas={setIdeas} artists={ARTISTS} saved={SAVED} favourites={favourites} />
+          <Brief ideas={ideas} setIdeas={setIdeas} artists={artists} saved={SAVED} favourites={favourites} />
           <LocationProbe />
         </UndoProvider>
       </MemoryRouter>
@@ -314,7 +371,7 @@ describe('Brief IdeaModal → LibraryPhotoPicker', () => {
     expect(picker).toBeInTheDocument()
     // Favourites tab is active by default and disables photos already in the idea
     expect(within(picker).getByRole('button', { name: /Favourites \(1\)/ })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(picker).getByRole('button', { name: '@mora.blackfern, already in this idea' })).toBeDisabled()
+    expect(within(picker).getByRole('button', { name: 'Photo 1 by @mora.blackfern, already in this idea' })).toBeDisabled()
 
     // Escape closes ONLY LibraryPhotoPicker, keeping IdeaModal open
     expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(false)
@@ -326,9 +383,9 @@ describe('Brief IdeaModal → LibraryPhotoPicker', () => {
     const picker2 = screen.getByRole('dialog', { name: 'Choose from library' })
     fireEvent.click(within(picker2).getByRole('button', { name: /All photos \(3\)/ }))
     fireEvent.change(within(picker2).getByRole('searchbox', { name: 'Search photos' }), { target: { value: 'elbow' } })
-    fireEvent.click(within(picker2).getByRole('button', { name: /Select photo from No artist yet/ }))
+    fireEvent.click(within(picker2).getByRole('button', { name: 'Saved photo 1: Fine web shading on elbow' }))
     fireEvent.change(within(picker2).getByRole('searchbox', { name: 'Search photos' }), { target: { value: '@vesper' } })
-    fireEvent.click(within(picker2).getByRole('button', { name: /Select photo from @vesper_noctis/ }))
+    fireEvent.click(within(picker2).getByRole('button', { name: 'Photo 1 by @vesper_noctis' }))
 
     fireEvent.click(within(picker2).getByRole('button', { name: 'Add 2 photos' }))
     expect(screen.queryByRole('dialog', { name: 'Choose from library' })).toBeNull()
@@ -363,7 +420,7 @@ describe('Brief IdeaModal → LibraryPhotoPicker', () => {
     const picker = screen.getByRole('dialog', { name: 'Choose from library' })
     expect(within(picker).getByRole('button', { name: /All photos \(3\)/ })).toHaveAttribute('aria-pressed', 'true')
 
-    fireEvent.click(within(picker).getByRole('button', { name: /Select photo from @mora\.blackfern/ }))
+    fireEvent.click(within(picker).getByRole('button', { name: 'Photo 1 by @mora.blackfern' }))
     fireEvent.click(within(picker).getByRole('checkbox', { name: /Add artist \/ photo note/i }))
     fireEvent.click(within(picker).getByRole('checkbox', { name: /Also link @mora\.blackfern to this idea/i }))
     fireEvent.click(within(picker).getByRole('button', { name: 'Add photo' }))
@@ -371,5 +428,87 @@ describe('Brief IdeaModal → LibraryPhotoPicker', () => {
 
     expect(spy.briefIdeas[0].linkedArtists).toEqual([])
     expect(spy.briefIdeas[0].images).toEqual([{ key: 'user/u1/artists/mora/1.jpg', note: '' }])
+  })
+
+  it('gives same-artist photos distinct state-free accessible names across selection toggles', () => {
+    registerBlobUrl('user/u1/artists/mora/2.jpg', 'data:image/png;base64,bW9yYTI=')
+    const multiArtists = [
+      { ...ARTISTS[0], images: [{ key: 'user/u1/artists/mora/1.jpg' }, { key: 'user/u1/artists/mora/2.jpg' }] },
+    ]
+    render(
+      <BriefHarness
+        artists={multiArtists}
+        favourites={[]}
+        initialIdeas={[
+          { id: 'i3', title: 'Multi study', description: '', tags: [], placement: '', images: [], linkedArtists: [], status: 'idea' },
+        ]}
+      />
+    )
+
+    fireEvent.click(screen.getByText('Multi study'))
+    fireEvent.click(screen.getByRole('button', { name: /Choose from Wall & Favourites/i }))
+    const picker = screen.getByRole('dialog', { name: 'Choose from library' })
+
+    const firstTile = within(picker).getByRole('button', { name: 'Photo 1 by @mora.blackfern' })
+    const secondTile = within(picker).getByRole('button', { name: 'Photo 2 by @mora.blackfern' })
+    expect(firstTile).toHaveAttribute('aria-pressed', 'false')
+    expect(secondTile).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(firstTile)
+    expect(within(picker).getByRole('button', { name: 'Photo 1 by @mora.blackfern' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('keeps UndoToast above LibraryPhotoPicker and preserves Undo-restored photos when adding from library (#63)', () => {
+    render(
+      <BriefHarness
+        favourites={[]}
+        initialIdeas={[
+          {
+            id: 'i4',
+            title: 'Undo study',
+            description: '',
+            tags: [],
+            placement: '',
+            images: [
+              { key: 'user/u1/artists/mora/1.jpg', note: 'First fern' },
+              { url: 'images/demo/vesper_noctis/raven.webp', note: 'Raven' },
+            ],
+            linkedArtists: ['vesper'],
+            status: 'idea',
+          },
+        ]}
+      />
+    )
+
+    fireEvent.click(screen.getByText('Undo study'))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove photo' })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
+    expect(spy.briefIdeas[0].images).toEqual([{ url: 'images/demo/vesper_noctis/raven.webp', note: 'Raven' }])
+
+    // Reopen while Undo toast is visible, then open LibraryPhotoPicker
+    fireEvent.click(screen.getByText('Undo study'))
+    fireEvent.click(screen.getByRole('button', { name: /Choose from Wall & Favourites/i }))
+
+    const picker = screen.getByRole('dialog', { name: 'Choose from library' })
+    const pickerBackdrop = picker.parentElement
+    const undoBtn = screen.getByRole('button', { name: 'Undo' })
+    const undoBanner = undoBtn.closest('[data-undo-toast]')
+    expect(pickerBackdrop.className).toContain('z-[55]')
+    expect(undoBanner.className).toContain('z-[60]')
+
+    // Trigger Undo while reopened modal sits open; saved record restores First fern
+    fireEvent.click(undoBtn)
+    expect(spy.briefIdeas[0].images).toHaveLength(2)
+
+    // Pick Saved photo via library picker and Save: both the Undo-restored photo and new pick survive
+    fireEvent.click(within(picker).getByRole('button', { name: 'Saved photo 1: Fine web shading on elbow' }))
+    fireEvent.click(within(picker).getByRole('button', { name: 'Add photo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save', exact: true }))
+
+    expect(spy.briefIdeas[0].images).toEqual([
+      { key: 'user/u1/artists/mora/1.jpg', note: 'First fern' },
+      { url: 'images/demo/vesper_noctis/raven.webp', note: 'Raven' },
+      { key: 'user/u1/saved/s1/a.jpg', note: 'Fine web shading on elbow' },
+    ])
   })
 })

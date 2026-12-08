@@ -130,6 +130,21 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   // itself — this composer never had an opinion on it.
   const touchedRef = useRef(new Set())
   const touch = (field) => touchedRef.current.add(field)
+  // Track manual list edits separately from pure library appends so adding
+  // photos or linked artists from the library merges onto current record state
+  // on save instead of overwriting an external restore or sync (#63).
+  const manualImagesTouchedRef = useRef(false)
+  const libraryAddedImagesRef = useRef([])
+  const touchImages = () => {
+    manualImagesTouchedRef.current = true
+    touch('images')
+  }
+  const manualArtistsTouchedRef = useRef(false)
+  const libraryAddedArtistsRef = useRef([])
+  const touchArtists = () => {
+    manualArtistsTouchedRef.current = true
+    touch('linkedArtists')
+  }
   const [newImage, setNewImage] = useState('')
   const [copied, setCopied] = useState(false)
   const [shareState, setShareState] = useState('idle')
@@ -219,7 +234,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   }
 
   function toggleArtist(id) {
-    touch('linkedArtists')
+    touchArtists()
     setDraft((d) => ({
       ...d,
       linkedArtists: d.linkedArtists?.includes(id)
@@ -233,7 +248,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   function appendImage(url, note = '') {
     setUploading(true)
     const staging = withStagedImages([url], { userId, scope: 'ideas', id: idea.id || 'misc' }, ([key]) => {
-      touch('images')
+      touchImages()
       setDraft((d) => ({ ...d, images: [...(d.images || []), key ? { key, note } : { url, note }] }))
     })
     void Promise.resolve(staging).finally(() => setUploading(false))
@@ -258,7 +273,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
         scope: 'ideas',
         id: idea.id || 'misc',
       })
-      touch('images')
+      touchImages()
       setDraft((d) => ({
         ...d,
         images: [...(d.images || []), ...refs.map((ref) => ({ ...ref, note: '' }))],
@@ -277,7 +292,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   const { remove: removeImage, commit: commitImageRemoval } = useUndoableRemoval(
     images,
     (updater) => {
-      touch('images')
+      touchImages()
       setDraft((d) => ({ ...d, images: updater(normalizeReferenceImages(d.images)) }))
     },
     {
@@ -297,28 +312,28 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   )
 
   function updateImageNote(index, note) {
-    touch('images')
+    touchImages()
     setDraft((d) => ({ ...d, images: setReferenceNote(d.images, index, note) }))
   }
 
   function moveImage(from, to) {
-    touch('images')
+    touchImages()
     setDraft((d) => ({ ...d, images: moveReferenceImage(d.images, from, to) }))
     requestAnimationFrame(() => document.getElementById(`${composerId}-reference-${to}`)?.focus())
   }
 
   function updateCrop(index, crop) {
-    touch('images')
+    touchImages()
     setDraft((d) => ({ ...d, images: setReferenceCrop(d.images, index, crop) }))
   }
 
   function updateMarkup(index, marks, includeMarkupInBrief) {
-    touch('images')
+    touchImages()
     setDraft((d) => ({ ...d, images: setReferenceMarkup(d.images, index, marks, { includeMarkupInBrief }) }))
   }
 
   function updateMarkupOnCard(index, include) {
-    touch('images')
+    touchImages()
     setDraft((d) => ({ ...d, images: setReferenceMarkupOnCard(d.images, index, include) }))
   }
 
@@ -333,11 +348,21 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
       // Only what this session actually touched (#63) — an untouched field
       // resolves against whatever is latest at commit time, not this stale
       // snapshot of it.
-      const patch = {}
-      for (const field of touchedRef.current) {
-        patch[field] = field === 'images' ? normalizedImages : draft[field]
-      }
-      onSave(id, (current) => ({ ...current, ...patch }))
+      onSave(id, (current) => {
+        const patch = {}
+        for (const field of touchedRef.current) {
+          if (field === 'images' && !manualImagesTouchedRef.current) {
+            patch.images = [...normalizeReferenceImages(current?.images), ...libraryAddedImagesRef.current]
+          } else if (field === 'linkedArtists' && !manualArtistsTouchedRef.current) {
+            patch.linkedArtists = [
+              ...new Set([...(current?.linkedArtists || []), ...libraryAddedArtistsRef.current]),
+            ]
+          } else {
+            patch[field] = field === 'images' ? normalizedImages : draft[field]
+          }
+        }
+        return { ...current, ...patch }
+      })
     }
     // The draft removal has just become permanent, and this modal is closing —
     // hand any live undo offer to the saved idea so it outlives us (#57).
@@ -366,10 +391,18 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   }
 
   function addLibraryPhotos({ images: pickedImages, artistIds = [] }) {
-    if (pickedImages.length > 0) touch('images')
+    if (pickedImages.length > 0) {
+      libraryAddedImagesRef.current = [...libraryAddedImagesRef.current, ...pickedImages]
+      touch('images')
+    }
     const currentArtists = draft.linkedArtists || []
-    const addedArtists = artistIds.filter((id) => !currentArtists.includes(id))
-    if (addedArtists.length > 0) touch('linkedArtists')
+    const addedArtists = artistIds.filter(
+      (id) => !currentArtists.includes(id) && !libraryAddedArtistsRef.current.includes(id)
+    )
+    if (addedArtists.length > 0) {
+      libraryAddedArtistsRef.current = [...libraryAddedArtistsRef.current, ...addedArtists]
+      touch('linkedArtists')
+    }
     setDraft((d) => {
       const existingArtists = d.linkedArtists || []
       const nextAdded = artistIds.filter((id) => !existingArtists.includes(id))
