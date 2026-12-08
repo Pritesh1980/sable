@@ -12,6 +12,7 @@ import useSwipeTap from '../hooks/useSwipeTap'
 import useViewportZoomed from '../hooks/useViewportZoomed'
 import { resolveTransitionMode } from '../lib/gl'
 import { findPhotoIndex } from '../data/wall'
+import { canUseInIdea } from '../data/wallIdeas'
 
 const SAVED_FIELD = 'min-h-11 bg-v2-ink border border-v2-hairline rounded-xs px-3 text-v2-cream font-v2-ui text-sm outline-hidden focus:border-v2-accent'
 
@@ -202,6 +203,10 @@ export default function WallViewer({
   onToggleFavourite,
   onMoreLikeThis,
   onDescribe,
+  onUseInIdea,
+  ideaNotice = null,
+  onDismissIdeaNotice,
+  onOpenIdeaFromNotice,
   goTo = null,
 }) {
   const [showInfo, setShowInfo] = useState(false)
@@ -233,6 +238,9 @@ export default function WallViewer({
     onToggleFavourite,
     onMoreLikeThis,
     onDescribe,
+    onUseInIdea: (item) => {
+      if (onUseInIdea && canUseInIdea(item)) onUseInIdea(item)
+    },
     enabled: open,
     dialogRef,
   })
@@ -292,6 +300,7 @@ export default function WallViewer({
   if (!open || !current) return null
 
   const isSaved = Boolean(current.savedId)
+  const canUse = canUseInIdea(current)
   const activeArtist = isSaved ? undefined : resolveArtist(current.artistId, artist, artists)
   const instagramUrl = `https://www.instagram.com/${current.handle}/`
 
@@ -455,7 +464,7 @@ export default function WallViewer({
           )}
 
           {sheetOpen && (
-            <div id={sheetId} className="absolute inset-x-0 bottom-0 pointer-events-auto flex flex-col gap-4 [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:[&_h1]:text-xl bg-gradient-to-t from-v2-ink via-v2-ink/90 to-transparent pt-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] animate-slide-up">
+            <div id={sheetId} className="absolute inset-x-0 bottom-0 pointer-events-auto flex flex-col gap-2 [@media(max-height:500px)]:gap-1.5 [@media(max-height:500px)]:[&_h1]:text-xl bg-gradient-to-t from-v2-ink via-v2-ink/90 to-transparent pt-2 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] animate-slide-up">
               <ViewerSheetToggle open onToggle={() => setSheetOpen(false)} controls={sheetId} className="self-center" />
               {artistItems.length > 1 && (
                 <div className="flex gap-1 overflow-x-auto p-1 [@media(max-height:500px)]:hidden">{thumbnails}</div>
@@ -491,15 +500,41 @@ export default function WallViewer({
                   )}
                 </div>
               )}
-              {isSaved ? savedActions : (
-                <div className="flex gap-2">
-                  <button onClick={() => onGenerate?.(current)} className={`${PANEL_BUTTON} flex-1`}>
+              {isSaved ? (
+                <>
+                  {onUseInIdea && (
+                    <button
+                      type="button"
+                      disabled={!canUse}
+                      onClick={() => onUseInIdea(current)}
+                      className={`${PANEL_BUTTON} min-h-11 w-full disabled:opacity-40`}
+                    >
+                      Use in idea
+                    </button>
+                  )}
+                  {savedActions}
+                </>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    {onUseInIdea && (
+                      <button
+                        type="button"
+                        disabled={!canUse}
+                        onClick={() => onUseInIdea(current)}
+                        className={`${PANEL_BUTTON} min-h-11 flex-1 disabled:opacity-40`}
+                      >
+                        Use in idea
+                      </button>
+                    )}
+                    <button onClick={() => setShowInfo((s) => !s)} className={`${PANEL_BUTTON} min-h-11 ${onUseInIdea ? 'flex-1' : 'w-full'}`}>
+                      Info & notes
+                    </button>
+                  </div>
+                  <button onClick={() => onGenerate?.(current)} className={`${PANEL_BUTTON} min-h-11 w-full`}>
                     Generate a concept in this style
                   </button>
-                  <button onClick={() => setShowInfo((s) => !s)} className={PANEL_BUTTON}>
-                    Info & notes
-                  </button>
-                </div>
+                </>
               )}
             </div>
           )}
@@ -544,6 +579,17 @@ export default function WallViewer({
           )}
 
           <div className="absolute right-8 bottom-7 flex flex-col items-stretch gap-2">
+            {onUseInIdea && (
+              <button
+                type="button"
+                disabled={!canUse}
+                onClick={() => onUseInIdea(current)}
+                className={`${PANEL_BUTTON} min-h-11 whitespace-nowrap pointer-events-auto disabled:opacity-40`}
+              >
+                Use in idea
+                <kbd className="text-[0.7rem] text-v2-accent border border-v2-accent rounded px-1.5 py-0.5">U</kbd>
+              </button>
+            )}
             {(onMoreLikeThis || onDescribe) && (
               <div className="flex gap-2">
                 {onMoreLikeThis && (
@@ -582,9 +628,37 @@ export default function WallViewer({
             {!isSaved && <span><kbd className={KBD}>I</kbd>info & notes</span>}
             {onMoreLikeThis && <span><kbd className={KBD}>M</kbd>more like this</span>}
             {onDescribe && <span><kbd className={KBD}>D</kbd>describe</span>}
+            {onUseInIdea && <span><kbd className={KBD}>U</kbd>use in idea</span>}
             <span><kbd className={KBD}>F</kbd>favourite</span>
             <span><kbd className={KBD}>Esc</kbd>back to wall</span>
           </div>
+        </div>
+      )}
+
+      {ideaNotice && (
+        <div
+          role="status"
+          className="absolute top-[calc(max(1rem,env(safe-area-inset-top))+3.75rem)] left-4 right-4 sm:top-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-max sm:max-w-md z-20 bg-v2-surface border border-v2-hairline rounded-xs px-3 py-1 flex items-center gap-3 font-v2-ui text-sm text-v2-cream pointer-events-auto"
+        >
+          <span className="min-w-0 flex-1 break-words">{ideaNotice.message}</span>
+          {ideaNotice.ideaId && (
+            <button
+              type="button"
+              onClick={() => onOpenIdeaFromNotice?.(ideaNotice.ideaId)}
+              className="shrink-0 min-h-11 px-2 text-v2-accent hover:text-v2-cream underline underline-offset-4"
+            >
+              Open idea
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            title="Dismiss message"
+            onClick={onDismissIdeaNotice}
+            className="shrink-0 w-11 h-11 flex items-center justify-center text-v2-muted hover:text-v2-cream"
+          >
+            ×
+          </button>
         </div>
       )}
 

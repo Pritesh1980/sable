@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useRef } from 'react'
+import { useEffect, useId, useMemo, useState, useRef } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { backend } from '../backend'
 import { takeConceptIdeaHandoff } from '../data/conceptIdeaHandoff'
@@ -17,6 +17,8 @@ import { shareOrDownloadBriefCard } from '../data/briefCard'
 import usePreparedBriefCard from '../hooks/usePreparedBriefCard'
 import BriefCardPreview from '../components/BriefCardPreview'
 import PhotoMarkupModal from '../components/PhotoMarkupModal'
+import LibraryPhotoPicker from '../components/LibraryPhotoPicker'
+import { buildLibraryPhotoItems } from '../data/wallIdeas'
 import {
   moveReferenceImage,
   referenceOccurrenceIdentity,
@@ -116,7 +118,7 @@ function ExampleIdea() {
   )
 }
 
-function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestoreImages, artists, mergedConventions = [] }) {
+function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestoreImages, artists, saved = [], favourites = [], mergedConventions = [] }) {
   const [draft, setDraft] = useState({ status: 'idea', ...idea, images: normalizeReferenceImages(idea.images) })
   // Which fields the user has actually edited this session (#63). `draft` is a
   // one-time snapshot that never reconciles with `idea` — anything that
@@ -134,6 +136,11 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   const [shareNote, setShareNote] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
   const [markupIndex, setMarkupIndex] = useState(null)
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const hasLibraryPhotos = useMemo(
+    () => buildLibraryPhotoItems({ artists, saved, favourites }).length > 0,
+    [artists, saved, favourites]
+  )
   const card = usePreparedBriefCard(draft, artists)
   useEffect(() => {
     if (shareState !== 'download') return
@@ -358,6 +365,23 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
     appendImage(picture.imageUrl, picture.title)
   }
 
+  function addLibraryPhotos({ images: pickedImages, artistIds = [] }) {
+    if (pickedImages.length > 0) touch('images')
+    const currentArtists = draft.linkedArtists || []
+    const addedArtists = artistIds.filter((id) => !currentArtists.includes(id))
+    if (addedArtists.length > 0) touch('linkedArtists')
+    setDraft((d) => {
+      const existingArtists = d.linkedArtists || []
+      const nextAdded = artistIds.filter((id) => !existingArtists.includes(id))
+      return {
+        ...d,
+        images: [...normalizeReferenceImages(d.images), ...pickedImages],
+        ...(nextAdded.length > 0 ? { linkedArtists: [...existingArtists, ...nextAdded] } : {}),
+      }
+    })
+    setLibraryOpen(false)
+  }
+
   async function copyBrief() {
     await navigator.clipboard.writeText(buildIdeaBrief(draft, artists))
     setCopied(true)
@@ -381,7 +405,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
 
   return (
     <>
-    <div inert={previewOpen || markupIndex !== null || undefined} aria-hidden={previewOpen || markupIndex !== null || undefined} className="fixed inset-0 top-[var(--nav-top)] z-50 bg-ink-black flex flex-col animate-fade-in overflow-y-auto">
+    <div inert={previewOpen || markupIndex !== null || libraryOpen || undefined} aria-hidden={previewOpen || markupIndex !== null || libraryOpen || undefined} className="fixed inset-0 top-[var(--nav-top)] z-50 bg-ink-black flex flex-col animate-fade-in overflow-y-auto">
       <div className="px-5 pt-safe-top pt-6 pb-2 border-b border-ink-border sticky top-0 bg-ink-black z-10">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <button onClick={onClose} className="min-h-11 text-cream-muted hover:text-cream text-sm tracking-widest uppercase">
@@ -610,6 +634,15 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
               Add
             </button>
           </div>
+          {hasLibraryPhotos && (
+            <button
+              type="button"
+              onClick={() => setLibraryOpen(true)}
+              className="mt-2 min-h-11 w-full rounded-xs border border-ink-border bg-ink-muted px-3 py-2 font-mono text-sm text-cream hover:border-cream-muted/50 transition-colors focus-visible:outline-2 focus-visible:outline-cream"
+            >
+              Choose from Wall &amp; Favourites
+            </button>
+          )}
         </div>
 
         {/* Ranked matches */}
@@ -744,13 +777,24 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
         onClose={() => setMarkupIndex(null)}
       />
     )}
+    {libraryOpen && (
+      <LibraryPhotoPicker
+        artists={artists}
+        saved={saved}
+        favourites={favourites}
+        existingImages={images}
+        linkedArtists={draft.linkedArtists || []}
+        onAdd={addLibraryPhotos}
+        onClose={() => setLibraryOpen(false)}
+      />
+    )}
     </>
   )
 }
 
 const BLANK_IDEA = { title: '', description: '', tags: [], placement: '', images: [], linkedArtists: [], status: 'idea' }
 
-export default function Brief({ ideas, setIdeas, artists, mergedConventions = [], boards = [], setBoards = () => {}, ownerScope = backend.ownerScope }) {
+export default function Brief({ ideas, setIdeas, artists, saved = [], favourites = [], mergedConventions = [], boards = [], setBoards = () => {}, ownerScope = backend.ownerScope }) {
   const [searchParams] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
@@ -962,6 +1006,8 @@ export default function Brief({ ideas, setIdeas, artists, mergedConventions = []
           onRestoreImages={restoreIdeaImages}
           onDelete={deleteIdea}
           artists={artists}
+          saved={saved}
+          favourites={favourites}
           mergedConventions={mergedConventions}
         />
       )}

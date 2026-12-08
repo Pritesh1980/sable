@@ -94,7 +94,7 @@ function ArtistGrid({ items, sensors, onDragStart, onDragEnd, onDragCancel, onOp
   )
 }
 
-export default function Gallery({ artists, setArtists, saved = [], setSaved = () => {}, favourites = [], setFavourites = () => {}, ideas = [], mergedConventions = [] }) {
+export default function Gallery({ artists, setArtists, saved = [], setSaved = () => {}, favourites = [], setFavourites = () => {}, ideas = [], setIdeas = () => {}, ownerScope, mergedConventions = [] }) {
   const { user } = useAuth() || {}
   const [searchParams, setSearchParams] = useSearchParams()
   const userId = user?.id
@@ -542,6 +542,8 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
           artists={artists}
           wallArtists={sorted}
           ideas={ideas}
+          setIdeas={setIdeas}
+          ownerScope={ownerScope}
           saved={activeTag ? [] : saved}
           allSaved={saved}
           onClearFilters={() => { setActiveTag(null); setFavOnly(false) }}

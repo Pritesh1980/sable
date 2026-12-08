@@ -118,8 +118,8 @@ function AppShell() {
             <Route path="/plan" element={<Plan artists={artists} setArtists={setArtists} ideas={ideas} />} />
             {/* #220 D: Pipeline became Plan; keep old links and bookmarks working. */}
             <Route path="/pipeline" element={<Navigate to="/plan" replace />} />
-            <Route path="/gallery" element={<Gallery artists={artists} setArtists={setArtists} saved={saved} setSaved={setSaved} favourites={favourites} setFavourites={setFavourites} ideas={ideas} mergedConventions={mergedConventions} />} />
-            <Route path="/brief" element={<Brief ideas={ideas} setIdeas={setIdeas} artists={artists} mergedConventions={mergedConventions} boards={boards} setBoards={setBoards} />} />
+            <Route path="/gallery" element={<Gallery artists={artists} setArtists={setArtists} saved={saved} setSaved={setSaved} favourites={favourites} setFavourites={setFavourites} ideas={ideas} setIdeas={setIdeas} mergedConventions={mergedConventions} />} />
+            <Route path="/brief" element={<Brief ideas={ideas} setIdeas={setIdeas} artists={artists} saved={saved} favourites={favourites} mergedConventions={mergedConventions} boards={boards} setBoards={setBoards} />} />
             <Route path="/conventions" element={<Conventions artists={artists} setArtists={setArtists} ideas={ideas} conventionOverrides={conventionOverrides} setConventionOverrides={setConventionOverrides} conventionLineups={conventionLineups} setConventionLineups={setConventionLineups} conventionWinners={conventionWinners} setConventionWinners={setConventionWinners} />} />
             <Route path="/studios" element={<Studios artists={artists} />} />
             <Route path="/concepts" element={<Concepts concepts={concepts} setConcepts={setConcepts} commitConcepts={commitConcepts} artists={artists} ideas={ideas} setIdeas={setIdeas} backupOwnerId={ownerId} onExportBackup={exportFullLibrary} backupRevision={backupRevision} ownerScope={backend.ownerScope} blobs={backend.blobs} relay={relay} journal={pendingImageJobs} />} />

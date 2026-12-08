@@ -50,6 +50,18 @@ move only through your favourites. With none yet, the Wall says how to add one.
 Favourites sync with your account and are in your backup. A favourite stays when you give
 a photo an artist. If you delete the photo, its favourite is hidden.
 
+### Use a photo in an idea
+
+Open any photo on the Wall (from an artist or saved without one) and tap **Use in idea**, or
+press **U** on a laptop. On a phone it sits in the bottom panel when you tap the photo.
+
+- Choose **Add to existing idea** to search by title and attach the photo directly, or **New idea**
+  to open a prefilled draft in Ideas carrying its style tags.
+- The reference note defaults to `From @handle` (or the saved photo's note), and for artist
+  photos you can keep **Also link `@handle` to this idea** checked.
+- Sable reuses the existing stored photo reference instead of duplicating image bytes. Adding to
+  an existing idea keeps the viewer open with an **Open idea** shortcut in the confirmation bar.
+
 ### More like this
 
 Open any photo on the Wall and tap **More like this**, or press **M** on a laptop. On a phone it is in the bottom
