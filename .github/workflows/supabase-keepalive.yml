@@ -1,14 +1,15 @@
 name: Supabase keepalive
 
-# The free-tier Supabase project pauses after about a week without database
-# activity. One read-only PostgREST query every 3 days keeps it awake. Row-level
-# security returns no rows to the anon key, but the query still reaches Postgres,
-# which is what counts as activity (auth and health endpoints may not).
-# A non-2xx response fails the job, so GitHub emails the owner when the project
-# is already paused or a secret is wrong.
+# The free-tier Supabase project pauses after low database activity over 7 days;
+# Supabase says "a few user requests to the database each day" is typically
+# enough. One query every 3 days was not: it still drew a pause warning (#288).
+# So this runs a read-only PostgREST query every 6 hours. Row-level security
+# returns no rows to the anon key, but the query still reaches Postgres (auth and
+# health endpoints may not). A non-2xx response fails the job, so GitHub emails
+# the owner when the project is already paused or a secret is wrong.
 on:
   schedule:
-    - cron: '17 5 */3 * *'
+    - cron: '17 */6 * * *'
   workflow_dispatch:
 
 # No checkout and no repository access: the job only talks to Supabase.

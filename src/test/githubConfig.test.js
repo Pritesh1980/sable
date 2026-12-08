@@ -110,6 +110,22 @@ describe('GitHub repository configuration', () => {
     expect(workflow).not.toContain('actions/checkout')
   })
 
+  it('pings Supabase several times a day, not every few days (#288)', () => {
+    // Supabase wants "a few user requests to the database each day"; one ping
+    // every 3 days still drew a pause warning.
+    const workflow = readRepoFile('.github/workflows/supabase-keepalive.yml')
+    const [, hour, dayOfMonth, month, dayOfWeek] = workflow
+      .match(/- cron: '([^']+)'/)[1]
+      .split(' ')
+
+    expect([dayOfMonth, month, dayOfWeek]).toEqual(['*', '*', '*'])
+    const step = /^\*\/(\d+)$/.exec(hour)
+    let runsPerDay = hour.split(',').length
+    if (hour === '*') runsPerDay = 24
+    else if (step) runsPerDay = Math.ceil(24 / Number(step[1]))
+    expect(runsPerDay).toBeGreaterThanOrEqual(3)
+  })
+
   it('groups generated release notes by the labels PR titles map to', () => {
     const release = readRepoFile('.github/release.yml')
     const labeler = readRepoFile('.github/workflows/pr-labels.yml')
