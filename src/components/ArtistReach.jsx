@@ -1,9 +1,10 @@
 import { MapPin, Ticket, Store } from 'lucide-react'
 import { reachOptions } from '../data/reach'
 
-// One compact form for reach (#293), used on Plan rows and in Compare: a short
-// line per way, icon first, soonest first, studio last. Lines truncate rather
-// than wrap, so three ways never turn a row into a paragraph.
+// One compact form for reach (#293), used on Plan rows and in Compare: one item
+// per way, icon first, soonest first, studio last, at most three. An item wraps
+// rather than truncates: in a phone-width Compare column, cutting the line cut
+// exactly the dates and miles you came to read.
 
 const ICONS = { guestSpot: MapPin, convention: Ticket, studio: Store }
 const SPOKEN = { guestSpot: 'Guest spot', convention: 'Convention', studio: 'Studio' }
@@ -34,10 +35,10 @@ export default function ArtistReach({ reach, className = '' }) {
           <li
             key={option.kind}
             data-reach={option.kind}
-            className={`flex items-center gap-1 min-w-0 ${dated ? 'text-accent/90' : 'text-cream-muted'}`}
+            className={`flex items-start gap-1 min-w-0 leading-snug ${dated ? 'text-accent/90' : 'text-cream-muted'}`}
           >
-            <Icon size={12} aria-hidden="true" className="shrink-0" />
-            <span className="truncate">
+            <Icon size={12} aria-hidden="true" className="shrink-0 mt-px" />
+            <span className="min-w-0 break-words">
               <span className="sr-only">{SPOKEN[option.kind]}: </span>
               {optionText(option)}
               <Miles miles={option.distanceMiles} />
