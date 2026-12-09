@@ -54,6 +54,18 @@ describe('Compare finalists', () => {
     expect(within(group).getByRole('button', { name: 'Ana' })).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('keeps the finalists when the Compare tab is tapped again', () => {
+    renderAt(finalistsLink('i1', ['b', 'a']))
+    fireEvent.click(screen.getByRole('button', { name: 'Compare artists' }))
+    expect(screen.getByRole('heading', { name: 'Moth on the forearm' })).toBeInTheDocument()
+  })
+
+  it('has no finalist row when every finalist already has a column', () => {
+    renderAt(finalistsLink('i1', ['c']))
+    expect(screen.getAllByTestId('compare-column')).toHaveLength(1)
+    expect(screen.queryByRole('group', { name: 'Finalists to compare' })).not.toBeInTheDocument()
+  })
+
   it('links back to Plan', () => {
     renderAt(finalistsLink('i1', ['a']))
     fireEvent.click(screen.getByRole('link', { name: 'Plan' }))
@@ -81,5 +93,6 @@ describe('Compare reach', () => {
     expect(cleoReach).toHaveTextContent(/Convention: UK Tattoo Fest · 13–14 March 2027/)
     expect(cleoReach).toHaveTextContent('in Milton Keynes')
     expect(cleoReach.querySelector('[data-reach="studio"]')).toBeNull()
+    expect(screen.getByText(/Miles are approximate, from Milton Keynes/)).toBeInTheDocument()
   })
 })

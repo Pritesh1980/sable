@@ -114,7 +114,7 @@ function ArtistPicker({ artists, selected, onSelect }) {
 // sit at the top, so every artist is judged against the same picture, and its
 // finalists fill the columns. More finalists than fit are a row of names to
 // swap in.
-function FinalistsHeader({ idea, finalists, shownIds, onPick }) {
+function FinalistsHeader({ idea, finalists, shownIds, maxShown, onPick }) {
   const photos = normalizeReferenceImages(idea.images || [])
   const title = idea.title || 'Untitled idea'
   return (
@@ -139,7 +139,9 @@ function FinalistsHeader({ idea, finalists, shownIds, onPick }) {
           ))}
         </ul>
       )}
-      {finalists.length > shownIds.length && (
+      {/* Only when they can't all be shown, so the row doesn't appear and
+          vanish as a column is closed and refilled (agy review). */}
+      {finalists.length > maxShown && (
         <div role="group" aria-label="Finalists to compare" className="mt-3 flex flex-wrap gap-1.5">
           {finalists.map((artist) => {
             const shown = shownIds.includes(artist.id)
@@ -159,7 +161,6 @@ function FinalistsHeader({ idea, finalists, shownIds, onPick }) {
           })}
         </div>
       )}
-      <p className="font-body text-xs text-cream-muted/80 mt-3">Miles are approximate, from Milton Keynes.</p>
     </div>
   )
 }
@@ -205,8 +206,11 @@ export default function CompareView({ artists, onOpenArtist, finalists = null, c
   }
 
   const header = finalists && (
-    <FinalistsHeader idea={finalists.idea} finalists={finalistArtists} shownIds={selected.map((a) => a.id)} onPick={pickFinalist} />
+    <FinalistsHeader idea={finalists.idea} finalists={finalistArtists} shownIds={selected.map((a) => a.id)} maxShown={maxCompare} onPick={pickFinalist} />
   )
+  const reaches = selected.map(reachFor)
+  // Said once, above the columns, whenever any of them shows miles.
+  const hasMiles = reaches.some((r) => [r.guestSpot, r.convention, r.studio].some((w) => w && w.distanceMiles != null))
 
   if (selected.length === 0) {
     return (
@@ -226,6 +230,9 @@ export default function CompareView({ artists, onOpenArtist, finalists = null, c
   return (
     <div className="px-4">
       {header}
+      {hasMiles && (
+        <p className="font-body text-xs text-cream-muted mb-3">Miles are approximate, from Milton Keynes; local means in Milton Keynes.</p>
+      )}
       {/* Comparison grid */}
       <div
         className="grid items-start gap-2 md:gap-3 pb-6"
@@ -233,11 +240,11 @@ export default function CompareView({ artists, onOpenArtist, finalists = null, c
           gridTemplateColumns: `repeat(${Math.min(selected.length + (selected.length < maxCompare ? 1 : 0), maxCompare)}, minmax(0, 1fr))`,
         }}
       >
-        {selected.map((artist) => (
+        {selected.map((artist, i) => (
           <CompareColumn
             key={artist.id}
             artist={artist}
-            reach={reachFor(artist)}
+            reach={reaches[i]}
             onOpen={onOpenArtist}
             onRemove={() => removeArtist(artist.id)}
           />

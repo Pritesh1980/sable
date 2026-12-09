@@ -133,6 +133,8 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
   // so leaving grid drops it — otherwise the state outlives its only switch.
   const [editing, setEditing] = useState(false)
   function changeView(mode) {
+    // Re-tapping the view you're on is a no-op: it used to clear an Idea's finalists (agy review).
+    if (mode === viewMode) return
     setViewMode(mode)
     setEditing(false)
     if (searchParams.has('view')) setSearchParams((p) => { for (const k of ['view', 'idea', 'artists']) p.delete(k); return p }, { replace: true })
