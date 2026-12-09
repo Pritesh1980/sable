@@ -96,3 +96,5 @@ __pycache__/
 
 # CLIP eval output (scripts/textSearchEval, scripts/curationEval): model cache, vectors, scores
 text-search-eval/
+# scripts/ideaMatchEval: the owner's Ideas and photos, staged from a backup
+idea-match-eval/
