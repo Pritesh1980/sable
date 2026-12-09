@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, within, fireEvent } from '@testing-library/react'
+import { render, screen, within, fireEvent, cleanup } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import Plan from '../pages/Plan'
 import { DEMO_ARTISTS, demoTasteHistory } from '../data/demoSeed'
@@ -119,9 +119,10 @@ describe('Plan (#220 D)', () => {
     const withStudios = artists.map((a) => (a.id === 'ash' ? { ...a, studio: 'no-regrets-london' } : a.id === 'bone' ? { ...a, studio: 'fatfugu' } : a))
     const mergedConventions = mergeConventionOverrides({ [editionKey('uk-tattoo-fest', 2027)]: ['bone'] }, new Date(2027, 1, 1))
     renderPlan({ artists: withStudios, mergedConventions })
-    const ash = within(card('Raven sleeve')).getByRole('link', { name: /ash vane/i })
+    const ash = within(card('Raven sleeve')).getByRole('link', { name: 'Ash Vane' })
     expect(ash).toHaveTextContent(/Studio: London · ~55 mi/)
-    const bone = within(card('Raven sleeve')).getByRole('link', { name: /@bone/i })
+    expect(document.getElementById(ash.getAttribute('aria-describedby'))).toHaveTextContent(/Studio: London/)
+    const bone = within(card('Raven sleeve')).getByRole('link', { name: '@bone' })
     expect(bone).toHaveTextContent(/Convention: UK Tattoo Fest · 13–14 March 2027/)
     expect(bone).not.toHaveTextContent(/Studio:/)
     expect(screen.getByText(/Miles are approximate, from Milton Keynes/)).toBeInTheDocument()
@@ -129,13 +130,25 @@ describe('Plan (#220 D)', () => {
 
   it('opens Compare on the finalists, in the order Plan shows them', () => {
     renderPlan()
-    const compare = within(card('Raven sleeve')).getByRole('link', { name: 'Compare finalists for Raven sleeve' })
+    const compare = within(card('Raven sleeve')).getByRole('link', { name: 'Compare 3 finalists for Raven sleeve side by side' })
     expect(compare).toHaveAttribute('href', '/gallery?view=compare&idea=i1&artists=ash%2Cbone%2Ccinder')
+  })
+
+  it('jumps to Guest spots only when a guest spot is the soonest way', () => {
+    const ember = artists.find((a) => a.id === 'ember')
+    const mergedConventions = mergeConventionOverrides({ [editionKey('uk-tattoo-fest', 2027)]: ['ember'] }, new Date(2027, 1, 1))
+    // A show in March after a London trip in February: still the spot first.
+    renderPlan({ ideas: [idea({ tags: ['fine-line'] })], mergedConventions })
+    expect(within(card('Raven sleeve')).getByRole('link', { name: 'Ember' })).toHaveAttribute('href', '/gallery?artist=ember#guest-spots')
+    cleanup()
+    const later = { ...ember, guestSpots: [{ ...ember.guestSpots[0], startDate: '2027-03-20', endDate: '2027-03-21' }] }
+    renderPlan({ artists: artists.map((a) => (a.id === 'ember' ? later : a)), ideas: [idea({ tags: ['fine-line'] })], mergedConventions, today: '2027-03-01' })
+    expect(within(card('Raven sleeve')).getByRole('link', { name: 'Ember' })).toHaveAttribute('href', '/gallery?artist=ember')
   })
 
   it('offers no Compare with only one artist to compare', () => {
     renderPlan({ ideas: [idea({ tags: ['fine-line'] })] })
-    expect(within(card('Raven sleeve')).queryByRole('link', { name: /compare finalists/i })).toBeNull()
+    expect(within(card('Raven sleeve')).queryByRole('link', { name: /finalists/i })).toBeNull()
   })
 
   it('shows empty note when artists have no rank history yet (#188)', () => {

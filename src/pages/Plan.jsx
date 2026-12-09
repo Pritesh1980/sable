@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { Columns2 } from 'lucide-react'
+import { Columns2, ChevronRight } from 'lucide-react'
 import ArtistImage from '../components/ArtistImage'
 import TagPill from '../components/TagPill'
 import EmptyState from '../components/EmptyState'
@@ -14,7 +14,7 @@ import { IDEA_STATUSES } from '../data/brief'
 import { artistsForIdeaPhotos } from '../data/ideaMatch'
 import useIdeaPhotoVectors from '../hooks/useIdeaPhotoVectors'
 import { todayIso } from '../data/guestSpots'
-import { artistReach } from '../data/reach'
+import { artistReach, reachOptions } from '../data/reach'
 import { finalistsLink } from '../data/finalists'
 
 // Plan (#220, group D) answers one question: which artist for which idea. It
@@ -24,7 +24,7 @@ import { finalistsLink } from '../data/finalists'
 // by shared styles, with rank breaking ties. Where the Idea's reference photos
 // and the artists' photos are in the style index, closeness in look counts too
 // (#290), and each artist shows their photo nearest the Idea's. Each row also
-// says how you can get to the artist (#293), and Compare finalists opens them
+// says how you can get to the artist (#293), and Side by side opens them
 // side by side with the Idea's photos.
 
 const rise = (step) => ({ animationDelay: `${step * 70}ms`, animationFillMode: 'both' })
@@ -32,17 +32,25 @@ const artistLabel = (artist) => artist.name || `@${artist.handle}`
 
 function ArtistRow({ artist, linked, overlapTags, closestImage, closeInLook, reach }) {
   const shared = overlapTags.length
+  const nameId = useId()
+  const reachId = useId()
+  // Straight to Guest spots only when that's the soonest way shown (codex).
+  const toSpots = reachOptions(reach)[0]?.kind === 'guestSpot'
   return (
     <li>
+      {/* Named by the artist alone; the reach is its description, so a
+          screen reader's links list isn't every date and mile (codex). */}
       <Link
-        to={`/gallery?artist=${encodeURIComponent(artist.id)}${reach.guestSpot ? '#guest-spots' : ''}`}
-        className="group flex items-center gap-3 min-h-14 py-2 pr-1 hover:bg-ink-muted/40 rounded-xs transition-colors"
+        to={`/gallery?artist=${encodeURIComponent(artist.id)}${toSpots ? '#guest-spots' : ''}`}
+        aria-labelledby={nameId}
+        aria-describedby={reachOptions(reach).length ? reachId : undefined}
+        className="group flex items-start gap-3 min-h-14 py-2 pr-1 hover:bg-ink-muted/40 rounded-xs transition-colors"
       >
         <span className="w-10 h-12 shrink-0 overflow-hidden rounded-xs bg-ink-muted">
           <ArtistImage src={closestImage || artist.images?.[0]} label={artistLabel(artist)} className="w-full h-full object-cover" monogramClassName="text-base" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block font-display text-lg text-cream leading-tight truncate group-hover:text-accent transition-colors">
+          <span id={nameId} className="block font-display text-lg text-cream leading-tight truncate group-hover:text-accent transition-colors">
             {artistLabel(artist)}
           </span>
           <span className="flex flex-wrap items-center gap-x-2 font-mono text-[0.6875rem] tracking-widest text-cream-muted mt-0.5">
@@ -50,9 +58,9 @@ function ArtistRow({ artist, linked, overlapTags, closestImage, closeInLook, rea
             {shared > 0 && <span>{shared} shared {shared === 1 ? 'style' : 'styles'}</span>}
             {closeInLook && <span>Close in look</span>}
           </span>
-          <ArtistReach reach={reach} inline className="mt-0.5" />
+          <ArtistReach reach={reach} inline id={reachId} className="mt-1" />
         </span>
-        {artist.rank != null && <span className="font-mono text-xs text-cream-muted/70 shrink-0">#{artist.rank}</span>}
+        {artist.rank != null && <span className="font-mono text-xs text-cream-muted/70 shrink-0 mt-1">#{artist.rank}</span>}
       </Link>
     </li>
   )
@@ -92,14 +100,19 @@ function IdeaCard({ idea, artists, getVec, reachFor, step }) {
           {rows.map((row) => <ArtistRow key={row.artist.id} {...row} reach={reachFor(row.artist)} />)}
         </ol>
       )}
+      {/* A hairline footer, not a boxed button: Plan's photo strip already has
+          a bordered "Compare" that does something else (agy). */}
       {finalistCount >= 2 && (
         <Link
           to={finalistsLink(idea.id, rows.map((r) => r.artist.id))}
-          aria-label={`Compare finalists for ${idea.title || 'this idea'}`}
-          className="mt-2 min-h-11 inline-flex items-center gap-2 px-3 border border-ink-border hover:border-accent rounded-xs font-body text-sm text-cream transition-colors"
+          aria-label={`Compare ${finalistCount} finalists for ${idea.title || 'this idea'} side by side`}
+          className="group mt-1 min-h-11 flex items-center justify-between gap-3 border-t border-ink-border/60 pt-1 font-body text-sm text-cream-muted hover:text-cream transition-colors"
         >
-          <Columns2 size={16} aria-hidden="true" className="text-accent" />
-          Compare finalists
+          <span className="flex items-center gap-2">
+            <Columns2 size={16} aria-hidden="true" className="text-accent" />
+            Side by side · {finalistCount}
+          </span>
+          <ChevronRight size={16} aria-hidden="true" className="group-hover:translate-x-0.5 transition-transform" />
         </Link>
       )}
       {!hasTags && rows.length === 0 && (
@@ -160,9 +173,6 @@ export default function Plan({ artists = [], ideas = [], setArtists = () => {}, 
           <p className="font-body text-sm text-cream-muted leading-relaxed mt-4 max-w-prose">
             Which artist for which idea. Each open idea sits beside the saved artists who suit it: the ones you linked, then the best by shared styles and look, then your rank.
           </p>
-          <p className="font-body text-xs text-cream-muted leading-relaxed mt-2 max-w-prose">
-            Under each artist, how to get to them: a guest spot, a show they're at, their studio. Miles are approximate, from Milton Keynes.
-          </p>
         </header>
 
         {artists.length === 0 ? (
@@ -184,6 +194,11 @@ export default function Plan({ artists = [], ideas = [], setArtists = () => {}, 
                 openIdeas.map((idea, i) => (
                   <IdeaCard key={idea.id} idea={idea} artists={artists} getVec={photos.getVec} reachFor={reachFor} step={i + 1} />
                 ))
+              )}
+              {openIdeas.length > 0 && (
+                <p className="font-body text-xs text-cream-muted border-t border-ink-border pt-3">
+                  Miles are approximate, from Milton Keynes; local means in Milton Keynes.
+                </p>
               )}
             </div>
 

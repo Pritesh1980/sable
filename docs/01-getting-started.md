@@ -188,11 +188,13 @@ to edit it, or an artist to open their page.
 line for each way that's known: a **pin** for a guest spot nearby soon, a **ticket**
 for the next convention you've marked them as attending (Radar), and a **shop** for
 their studio's city. Miles are approximate, from Milton Keynes ("local" means in
-Milton Keynes). A studio still marked TBC, or a show that's over, shows nothing.
+Milton Keynes), as a note under the ideas says. A studio still marked TBC, or a show
+that's over, shows nothing. Tapping an artist whose soonest way is a guest spot opens
+their page at **Guest spots**.
 
-**Compare finalists.** When an idea has two or more artists, **Compare finalists**
-opens them side by side in Artists → Compare, with the idea's reference photos at the
-top and the same reach under each name
+**Side by side.** When an idea has two or more artists, **Side by side** at the foot
+of its card (with how many) opens them in Artists → Compare, with the idea's reference
+photos at the top and the same reach under each name
 ([Compare](03-gallery-and-ranking.md#finalists-for-an-idea)). **← Plan** comes back.
 
 **Matching by photos.** Once the style index is built (Artists → any artist →

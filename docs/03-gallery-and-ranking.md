@@ -76,7 +76,7 @@ Nothing shows for a way that isn't known: a studio still marked TBC, a city the 
 place, or a show that's over.
 
 #### Finalists for an idea
-On the Plan page, **Compare** on an idea opens this view already set up for it: the idea's
+On the Plan page, **Side by side** at the foot of an idea opens this view already set up for it: the idea's
 reference photos at the top, so every artist is judged against the same picture, and the
 artists Plan suggested for it (plus any you linked) in the columns. When there are more
 finalists than fit, a row of their names sits above the columns: tap a highlighted name to

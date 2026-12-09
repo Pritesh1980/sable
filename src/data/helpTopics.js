@@ -145,7 +145,7 @@ export const HELP_GROUPS = [
           'More → Plan lists each open idea with up to three artists: linked, then most shared styles, then rank.',
           'With the style index built, tap Compare to weigh the idea’s photos too.',
           'Under each artist: guest spot, show or studio, with rough miles.',
-          'Compare finalists shows them side by side.',
+          'Side by side opens them in Compare.',
         ],
         image: 'plan.png',
         guide: '01-getting-started.md#the-plan-page',

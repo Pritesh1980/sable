@@ -32,15 +32,16 @@ function OptionText({ option }) {
 
 // `inline` renders spans, for a place that only takes phrasing content (inside
 // a Plan row's link); otherwise a labelled list.
-export default function ArtistReach({ reach, className = '', inline = false }) {
+export default function ArtistReach({ reach, className = '', inline = false, id }) {
   const options = reachOptions(reach)
   if (options.length === 0) return null
   const List = inline ? 'span' : 'ul'
   const Item = inline ? 'span' : 'li'
   return (
     <List
+      id={id}
       aria-label={inline ? undefined : 'Ways to get tattooed'}
-      className={`${inline ? 'block ' : ''}font-mono text-[0.6875rem] tracking-wide space-y-0.5 ${className}`}
+      className={`${inline ? 'block ' : ''}font-mono text-[0.6875rem] space-y-1 ${className}`}
     >
       {options.map((option) => {
         const Icon = ICONS[option.kind]
@@ -49,9 +50,10 @@ export default function ArtistReach({ reach, className = '', inline = false }) {
           <Item
             key={option.kind}
             data-reach={option.kind}
-            className={`flex items-start gap-1 min-w-0 leading-snug ${dated ? 'text-cream' : 'text-cream-muted'}`}
+            className="flex items-start gap-1 min-w-0 leading-snug text-cream-muted"
           >
-            {/* Accent on the icon only: accent text this small is under 4.5:1. */}
+            {/* Accent on the icon only: accent text this small is under 4.5:1,
+                and muted text keeps reach quieter than why the artist fits (agy). */}
             <Icon size={12} aria-hidden="true" className={`shrink-0 mt-px ${dated ? 'text-accent' : ''}`} />
             <span className="min-w-0 break-words">
               <span className="sr-only">{SPOKEN[option.kind]}: </span>
