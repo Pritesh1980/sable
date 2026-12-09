@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router'
+import { MemoryRouter, Routes, Route, Link } from 'react-router'
 import Gallery from '../pages/Gallery'
 import CompareView from '../components/CompareView'
 import { finalistsLink } from '../data/finalists'
@@ -21,6 +21,7 @@ const idea = { id: 'i1', title: 'Moth on the forearm', tags: ['blackwork'], link
 function renderAt(url, props = {}) {
   render(
     <MemoryRouter initialEntries={['/plan', url]} initialIndex={1}>
+      <Link to="/gallery?artist=a">Outside link to Ana</Link>
       <Routes>
         <Route path="/plan" element={<h1>Plan page</h1>} />
         <Route path="/gallery" element={<Gallery artists={artists} setArtists={vi.fn()} ideas={[idea]} {...props} />} />
@@ -64,6 +65,18 @@ describe('Compare finalists', () => {
     renderAt(finalistsLink('i1', ['c']))
     expect(screen.getAllByTestId('compare-column')).toHaveLength(1)
     expect(screen.queryByRole('group', { name: 'Finalists to compare' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the comparison when another link rewrites the query (Nearby soon)', () => {
+    renderAt(finalistsLink('i1', ['b', 'a']))
+    fireEvent.click(screen.getByRole('link', { name: 'Outside link to Ana' }))
+    expect(screen.getByText('Finalists for')).toBeInTheDocument()
+    expect(screen.getAllByTestId('compare-column').map((c) => within(c).getByRole('heading').textContent)).toEqual(['Ben', 'Ana'])
+  })
+
+  it('opens the photo, not Compare, when a link carries both', () => {
+    renderAt(`${finalistsLink('i1', ['b'])}&photo=x`)
+    expect(screen.queryByText('Finalists for')).not.toBeInTheDocument()
   })
 
   it('links back to Plan', () => {

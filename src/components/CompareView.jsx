@@ -194,7 +194,8 @@ export default function CompareView({ artists, onOpenArtist, finalists = null, c
   }
 
   function removeArtist(id) {
-    setChosen(selected.map((a) => a.id).filter((x) => x !== id))
+    // From the whole selection: one hidden by a narrower screen comes back when it widens.
+    setChosen(selectedIds.filter((x) => x !== id))
   }
 
   // A finalist's name: shown ones leave; others take a free column, or the

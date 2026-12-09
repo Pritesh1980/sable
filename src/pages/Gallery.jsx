@@ -124,8 +124,11 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
   const searchSheet = useOverlayParam('search')
   const photo = useOverlayParam('photo')
   // ?view=compare&idea=<id> opens Compare on an Idea's finalists, from Plan (#293).
-  const [viewMode, setViewMode] = useState(() => (searchParams.get('view') === 'compare' ? 'compare' : 'wall'))
-  const finalists = viewMode === 'compare' ? finalistsFromParams(searchParams, ideas, artists) : null
+  // Read once: other links on this page rewrite the query (?artist=, ?photo=), and
+  // that must not empty the comparison behind them (codex). A photo in the link wins.
+  const [viewMode, setViewMode] = useState(() => (searchParams.get('view') === 'compare' && !searchParams.has('photo') ? 'compare' : 'wall'))
+  const [finalistsQuery, setFinalistsQuery] = useState(() => new URLSearchParams(searchParams))
+  const finalists = viewMode === 'compare' && finalistsQuery ? finalistsFromParams(finalistsQuery, ideas, artists) : null
   const showsWall = viewMode === 'wall' || artists.length === 0
   const favActive = favOnly && showsWall
   const chipLabel = [favActive && 'Favourites', activeTag].filter(Boolean).join(' · ')
@@ -136,6 +139,7 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
     // Re-tapping the view you're on is a no-op: it used to clear an Idea's finalists (agy review).
     if (mode === viewMode) return
     setViewMode(mode)
+    setFinalistsQuery(null)
     setEditing(false)
     if (searchParams.has('view')) setSearchParams((p) => { for (const k of ['view', 'idea', 'artists']) p.delete(k); return p }, { replace: true })
   }

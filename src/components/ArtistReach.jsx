@@ -11,12 +11,12 @@ const SPOKEN = { guestSpot: 'Guest spot', convention: 'Convention', studio: 'Stu
 
 // Miles are approximate and from Milton Keynes: "~55 mi" on screen, the full
 // phrase for a screen reader. A show in Milton Keynes itself reads "local".
-// Dates and miles are each kept whole, so a narrow column breaks between the
-// parts, never inside one or after a dangling "·" (agy review).
+// Miles are kept whole, so a line never ends on a dangling "·" (agy review);
+// dates may wrap, since a cross-year range is wider than a 320px column (codex).
 function Miles({ miles }) {
   if (miles == null) return null
-  if (miles === 0) return <> · <span className="whitespace-nowrap"><span aria-hidden="true">local</span><span className="sr-only">in Milton Keynes</span></span></>
-  return <> · <span className="whitespace-nowrap"><span aria-hidden="true">~{miles} mi</span><span className="sr-only">about {miles} miles from Milton Keynes</span></span></>
+  if (miles === 0) return <> <span className="whitespace-nowrap">· <span aria-hidden="true">local</span><span className="sr-only">in Milton Keynes</span></span></>
+  return <> <span className="whitespace-nowrap">· <span aria-hidden="true">~{miles} mi</span><span className="sr-only">about {miles} miles from Milton Keynes</span></span></>
 }
 
 function OptionText({ option }) {
@@ -24,7 +24,7 @@ function OptionText({ option }) {
   const where = option.kind === 'guestSpot' ? option.city : option.name
   return (
     <>
-      {where} · <span className="whitespace-nowrap">{option.dates}</span>
+      {where} · {option.dates}
       {option.unconfirmed && ' (unconfirmed)'}
     </>
   )
