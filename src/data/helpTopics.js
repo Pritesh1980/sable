@@ -72,6 +72,7 @@ export const HELP_GROUPS = [
         steps: [
           'Open a photo and tap the heart (F on a laptop).',
           'Tap Filter, then Favourites, to see only those photos.',
+          'Use in idea (U) adds the photo to an idea.',
         ],
         guide: '02-managing-artists.md#favourite-a-photo',
       },
@@ -129,7 +130,7 @@ export const HELP_GROUPS = [
         id: 'idea',
         question: 'How do I write down a tattoo idea?',
         steps: [
-          'Ideas → +, add a title, styles, placement and reference photos, then tap Add.',
+          'Ideas → +, add title, styles, placement and photos (upload, URL, or Wall & Favourites), then Add.',
           'Tap Mark up on a photo to circle or point at details without changing the original.',
           'Artists with matching styles appear in the editor: tap one to link them.',
           'Preview card crops photos and toggles markup; Share as image exports the card.',

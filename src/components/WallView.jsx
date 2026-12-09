@@ -8,10 +8,15 @@ import WallPiece from './WallPiece'
 import WallViewer from './WallViewer'
 import MoreLikeThis from './MoreLikeThis'
 import DescribeTattoo from './DescribeTattoo'
+import WallIdeaDialog from './WallIdeaDialog'
 import ConsiderShelf from './ConsiderShelf'
 import DiscoverMore from './DiscoverMore'
 import RankRail from './RankRail'
 import RankBoard from './RankBoard'
+import { backend } from '../backend'
+import { createConceptIdeaHandoff } from '../data/conceptIdeaHandoff'
+import { randomId } from '../data/randomId'
+import { appendWallPhotoToIdea, buildWallIdeaDraft, canUseInIdea, ideaContainsWallPhoto } from '../data/wallIdeas'
 import { SUGGESTED_ARTISTS } from '../data/suggestions'
 import { discoverArtistsWithGemini } from '../data/discovery'
 import { uploadImages } from '../hooks/useImageUpload'
@@ -24,7 +29,7 @@ const savedId = (record) => record.id
 // The Wall: full-bleed masonry of every artist reference image, the default
 // view on the Artists page (#220). Getting around is the app nav's job and the
 // page header belongs to Gallery; this is only the wall and what hangs off it.
-export default function WallView({ artists = [], wallArtists = artists, ideas = [], saved = [], allSaved = saved, onClearFilters = () => {}, setSaved = () => {}, favourites = [], setFavourites = () => {}, favouritesOnly = false, styleFilter = null, setArtists = () => {}, onAddArtist = () => {}, revealArtistId = null }) {
+export default function WallView({ artists = [], wallArtists = artists, ideas = [], setIdeas = () => {}, ownerScope = backend.ownerScope, saved = [], allSaved = saved, onClearFilters = () => {}, setSaved = () => {}, favourites = [], setFavourites = () => {}, favouritesOnly = false, styleFilter = null, setArtists = () => {}, onAddArtist = () => {}, revealArtistId = null }) {
   // Photos matched to favourites by image ref (#220 K). A favourite whose photo
   // is gone matches nothing, so it never shows.
   const favIds = favouriteIdentities(favourites)
@@ -39,6 +44,9 @@ export default function WallView({ artists = [], wallArtists = artists, ideas = 
   const [keptParams, setKeptParams] = useState(() => new Set())
   const [similarItem, setSimilarItem] = useState(null)
   const [describeItem, setDescribeItem] = useState(null)
+  const [ideaItem, setIdeaItem] = useState(null)
+  const [ideaError, setIdeaError] = useState('')
+  const [ideaNotice, setIdeaNotice] = useState(null)
   // A photo picked in More like this: the viewer moves to it once it is in `items`.
   const [goTo, setGoTo] = useState(null)
   const items = favouritesOnly
@@ -90,8 +98,13 @@ export default function WallView({ artists = [], wallArtists = artists, ideas = 
   if (!viewerOpen && keptParams.size > 0) setKeptParams(new Set())
   if (!viewerOpen && goTo) setGoTo(null)
   if (!viewerOpen && similarItem) setSimilarItem(null)
+  if (!viewerOpen && ideaNotice) setIdeaNotice(null)
   // The sheet belongs to one photo: moving the viewer on closes it.
   if (describeItem && (!viewerOpen || photoParam(describeItem) !== photo.value)) setDescribeItem(null)
+  if (ideaItem && (!viewerOpen || photoParam(ideaItem) !== photo.value)) {
+    setIdeaItem(null)
+    setIdeaError('')
+  }
 
   function handleToggleFavourite(item) {
     if (!item?.canFavourite) return
@@ -190,6 +203,38 @@ export default function WallView({ artists = [], wallArtists = artists, ideas = 
     leaveSaved(item)
   }
 
+  function handleSubmitIdea({ mode, ideaId, note, linkArtist }) {
+    if (!ideaItem || !canUseInIdea(ideaItem)) {
+      setIdeaError('That photo is not ready to use yet.')
+      return
+    }
+    if (mode === 'existing') {
+      const target = ideas.find((idea) => idea.id === ideaId)
+      if (!target) {
+        setIdeaError('That idea is no longer available. Choose another.')
+        return
+      }
+      const alreadyPresent = ideaContainsWallPhoto(target, ideaItem)
+      setIdeas((prev) => appendWallPhotoToIdea(prev, ideaId, ideaItem, { note, linkArtist }))
+      setIdeaItem(null)
+      setIdeaError('')
+      setIdeaNotice({
+        message: `${alreadyPresent ? 'Already in' : 'Added to'} ${target.title || 'Untitled idea'}`,
+        ideaId,
+      })
+      return
+    }
+    try {
+      const draft = buildWallIdeaDraft(ideaItem, { id: randomId(), note, linkArtist })
+      const requestId = createConceptIdeaHandoff(draft, { userId: user?.id, ownerScope })
+      setIdeaItem(null)
+      setIdeaError('')
+      photo.leave('/brief', { state: { conceptIdeaRequest: requestId } })
+    } catch {
+      setIdeaError('Could not start an idea right now. Try again.')
+    }
+  }
+
   // #161: a new artist is unranked, so it lands at the foot of the wall, out of
   // sight under "Artist saved". Bring its first photo into view; the order stays.
   useEffect(() => {
@@ -272,8 +317,12 @@ export default function WallView({ artists = [], wallArtists = artists, ideas = 
           onAssignSaved={handleAssignSaved}
           onRemoveSaved={handleRemoveSaved}
           onToggleFavourite={handleToggleFavourite}
-          onMoreLikeThis={(item) => { setDescribeItem(null); setSimilarItem(item) }}
-          onDescribe={(item) => { setSimilarItem(null); setDescribeItem(item) }}
+          onMoreLikeThis={(item) => { setDescribeItem(null); setIdeaItem(null); setIdeaError(''); setSimilarItem(item) }}
+          onDescribe={(item) => { setSimilarItem(null); setIdeaItem(null); setIdeaError(''); setDescribeItem(item) }}
+          onUseInIdea={(item) => { setSimilarItem(null); setDescribeItem(null); setIdeaError(''); setIdeaItem(item) }}
+          ideaNotice={ideaNotice}
+          onDismissIdeaNotice={() => setIdeaNotice(null)}
+          onOpenIdeaFromNotice={(id) => photo.leave(`/brief?idea=${encodeURIComponent(id)}`)}
           onAddNewArtist={() => { photo.close(); onAddArtist({}) }}
         />
       )}
@@ -294,6 +343,17 @@ export default function WallView({ artists = [], wallArtists = artists, ideas = 
           key={refIdentity(describeItem.image)}
           item={describeItem}
           onClose={() => setDescribeItem(null)}
+        />
+      )}
+
+      {viewerOpen && ideaItem && (
+        <WallIdeaDialog
+          key={refIdentity(ideaItem.image)}
+          item={ideaItem}
+          ideas={ideas}
+          error={ideaError}
+          onClose={() => { setIdeaItem(null); setIdeaError('') }}
+          onSubmit={handleSubmitIdea}
         />
       )}
 

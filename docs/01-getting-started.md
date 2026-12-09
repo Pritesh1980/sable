@@ -121,6 +121,7 @@ The keyboard does the driving:
 | `↑` `↓` | jump to the **previous / next artist** |
 | `G` | **generate a concept** in this artist's style |
 | `I` | open the artist's **info & notes** (notes, linked ideas) |
+| `U` | **use in idea** (send photo to a new or existing idea) |
 | `Esc` | back to the Wall (with **info & notes** open, the first `Esc` closes just the panel) |
 
 Outside the viewer, **Esc** closes whatever is on top (the add-artist sheet, the More
@@ -139,7 +140,7 @@ photo, and a **More** handle between them. You can also swipe:
 | swipe left / right | next / previous photo by **this artist** |
 | swipe up | **next artist** |
 | swipe down | close the viewer, back to the Wall |
-| tap the photo (or **More**) | show or hide the panel: filmstrip, the artist's name and `@handle`, **‹ Previous artist** / **Next artist ›**, **Generate a concept** and **Info & notes** |
+| tap the photo (or **More**) | show or hide the panel: filmstrip, the artist's name and `@handle`, **‹ Previous artist** / **Next artist ›**, **More like this**, **Describe tattoo**, **Use in idea**, **Generate a concept** and **Info & notes** |
 
 Pinch to zoom in on the linework as usual; swipes pause while you're zoomed in.
 

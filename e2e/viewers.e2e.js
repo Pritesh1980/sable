@@ -118,6 +118,57 @@ test.describe('Back closes the overlay', () => {
     await expect(viewer).toBeHidden()
   })
 
+  for (const size of [{ width: 440, height: 956 }, { width: 320, height: 568 }]) {
+    test(`wall viewer: Escape closes Use in idea first and fits ${size.width}px`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await openDemo(page, '/gallery')
+      await page.getByRole('button', { name: 'Open Mora Vane' }).first().click()
+      const viewer = page.getByRole('dialog', { name: imageLabel })
+      await expect(viewer).toBeVisible()
+
+      await page.touchscreen.tap(...centre(page))
+      const useInIdea = viewer.getByRole('button', { name: 'Use in idea' })
+      await expect(useInIdea).toBeVisible()
+      await useInIdea.tap()
+
+      const dialog = page.getByRole('dialog', { name: 'Use in idea' })
+      await expect(dialog).toBeVisible()
+      const submit = dialog.getByRole('button', { name: /Create idea|Add image to idea/ })
+      const box = await submit.boundingBox()
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width)
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      expect(await isOnTop(submit)).toBe(true)
+
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(viewer).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(viewer).toBeHidden()
+    })
+
+    test(`brief: Escape closes Choose from library first and fits ${size.width}px`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await openDemo(page, '/brief')
+      await page.getByRole('button', { name: 'New idea' }).click()
+      await page.getByRole('button', { name: 'Choose from Wall & Favourites' }).click()
+
+      const picker = page.getByRole('dialog', { name: 'Choose from library' })
+      await expect(picker).toBeVisible()
+      const submit = picker.getByRole('button', { name: /^Add .*photo/ })
+      const box = await submit.boundingBox()
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width)
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height)
+      expect(box.height).toBeGreaterThanOrEqual(44)
+
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      await expect(page.getByPlaceholder('Idea title…')).toBeVisible()
+    })
+  }
+
   test('artist detail: Back closes the detail onto the gallery', async ({ page }) => {
     await openDemo(page, '/')
     await page.goto('/gallery')

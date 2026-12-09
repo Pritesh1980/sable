@@ -28,8 +28,10 @@ Tap **+** to add an idea (or tap a card to edit one). The editor gives you:
 - **Fill idea from image** — with a Gemini key set and at least one uploaded reference
   image, this button drafts the title, description, style tags and placement from the
   image itself; only fields you haven't filled are touched.
-- **Reference images** — paste an image URL or upload photos, each with a note on *what to
-  borrow from it*. **Mark up** adds non-destructive circles, arrows and short labels directly
+- **Reference images** — paste an image URL, upload photos from your device, or tap
+  **Choose from Wall & Favourites** to reuse photos you already saved or favourited without
+  storing a duplicate copy (optionally adding `From @handle` notes and linking those artists).
+  Each photo carries a note on *what to borrow from it*. **Mark up** adds non-destructive circles, arrows and short labels directly
   on a locally readable photo (see [Mark up reference photos](#mark-up-reference-photos)).
   **3D print** on an image opens the STL / two-colour 3MF export for it
   (with optional Gemini **Lift the tattoo** preparation and **Add to references**, see
@@ -39,6 +41,8 @@ Tap **+** to add an idea (or tap a card to edit one). The editor gives you:
   width (see [On the arm in 3D](06-concepts.md#see-a-concept-on-the-arm-in-3d)). Save the
   idea to keep it. It works best with a flat design (a drawing, a flash sheet, a concept):
   a photo of a tattoo already on skin goes on whole, its skin and background included.
+  You can also send a photo straight from the Wall viewer with **Use in idea** (see
+  [Use a photo in an idea](02-managing-artists.md#use-a-photo-in-an-idea)).
 
 If an idea uses a shipped demo image, its editor keeps the **AI-generated imagery** label
 visible while you review or change its references.
