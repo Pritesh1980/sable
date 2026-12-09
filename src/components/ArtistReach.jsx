@@ -30,16 +30,23 @@ function OptionText({ option }) {
   )
 }
 
-export default function ArtistReach({ reach, className = '' }) {
+// `inline` renders spans, for a place that only takes phrasing content (inside
+// a Plan row's link); otherwise a labelled list.
+export default function ArtistReach({ reach, className = '', inline = false }) {
   const options = reachOptions(reach)
   if (options.length === 0) return null
+  const List = inline ? 'span' : 'ul'
+  const Item = inline ? 'span' : 'li'
   return (
-    <ul aria-label="Ways to get tattooed" className={`font-mono text-[0.6875rem] tracking-wide space-y-0.5 ${className}`}>
+    <List
+      aria-label={inline ? undefined : 'Ways to get tattooed'}
+      className={`${inline ? 'block ' : ''}font-mono text-[0.6875rem] tracking-wide space-y-0.5 ${className}`}
+    >
       {options.map((option) => {
         const Icon = ICONS[option.kind]
         const dated = option.kind !== 'studio'
         return (
-          <li
+          <Item
             key={option.kind}
             data-reach={option.kind}
             className={`flex items-start gap-1 min-w-0 leading-snug ${dated ? 'text-cream' : 'text-cream-muted'}`}
@@ -51,9 +58,9 @@ export default function ArtistReach({ reach, className = '' }) {
               <OptionText option={option} />
               <Miles miles={option.distanceMiles} />
             </span>
-          </li>
+          </Item>
         )
       })}
-    </ul>
+    </List>
   )
 }

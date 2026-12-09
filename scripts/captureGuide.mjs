@@ -69,6 +69,11 @@ try {
     } else {
       for (const [path, name] of [['/plan', 'plan'], ['/conventions', 'conventions'],
         ['/studios', 'studios'], ['/help', 'help-overview'], ['/brief', 'brief-list']]) {
+        // Plan's rows show reach (#293): Mora is marked attending UK Tattoo
+        // Fest 2027 for this shot only, so Radar's shot stays as it was.
+        const attending = name === 'plan' ? JSON.stringify({ 'uk-tattoo-fest@2027': ['mora.blackfern'] }) : null
+        await page.evaluate((value) => (value ? localStorage.setItem('tattoo_convention_attending', value)
+          : localStorage.removeItem('tattoo_convention_attending')), attending)
         await page.goto(path)
         await capture(page, name)
       }

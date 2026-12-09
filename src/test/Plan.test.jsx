@@ -3,6 +3,7 @@ import { render, screen, within, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import Plan from '../pages/Plan'
 import { DEMO_ARTISTS, demoTasteHistory } from '../data/demoSeed'
+import { mergeConventionOverrides, editionKey } from '../data/conventions'
 
 // Group D of #220: Pipeline was built around a contact workflow the owner does
 // not use. Plan answers one question instead: which artist for which idea.
@@ -51,7 +52,7 @@ describe('Plan (#220 D)', () => {
 
   it('lists the three best artists: most shared styles, then rank, ignoring an old status', () => {
     renderPlan()
-    const links = within(card('Raven sleeve')).getAllByRole('link').filter((a) => a.getAttribute('href').startsWith('/gallery'))
+    const links = within(card('Raven sleeve')).getAllByRole('link').filter((a) => a.getAttribute('href').startsWith('/gallery?artist='))
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/gallery?artist=ash',
       '/gallery?artist=bone',
@@ -63,7 +64,7 @@ describe('Plan (#220 D)', () => {
 
   it('puts an artist already linked to the idea first, marked, even with no shared style', () => {
     renderPlan({ ideas: [idea({ linkedArtists: ['ember'] })] })
-    const links = within(card('Raven sleeve')).getAllByRole('link').filter((a) => a.getAttribute('href').startsWith('/gallery'))
+    const links = within(card('Raven sleeve')).getAllByRole('link').filter((a) => a.getAttribute('href').startsWith('/gallery?artist='))
     expect(links[0].getAttribute('href')).toMatch(/^\/gallery\?artist=ember/)
     expect(within(links[0]).getByText(/linked/i)).toBeInTheDocument()
     expect(links).toHaveLength(3)
@@ -111,6 +112,30 @@ describe('Plan (#220 D)', () => {
     // London is 55 mi from Milton Keynes: narrowing to 50 drops it everywhere.
     fireEvent.change(screen.getByLabelText(/within/i), { target: { value: '50' } })
     expect(within(card('Raven sleeve')).getByRole('link', { name: /ember/i })).not.toHaveTextContent(/london/i)
+  })
+
+  // #293: how to reach each candidate, and their finalists side by side.
+  it('shows a studio and an attended convention on the row, nothing for a TBC studio', () => {
+    const withStudios = artists.map((a) => (a.id === 'ash' ? { ...a, studio: 'no-regrets-london' } : a.id === 'bone' ? { ...a, studio: 'fatfugu' } : a))
+    const mergedConventions = mergeConventionOverrides({ [editionKey('uk-tattoo-fest', 2027)]: ['bone'] }, new Date(2027, 1, 1))
+    renderPlan({ artists: withStudios, mergedConventions })
+    const ash = within(card('Raven sleeve')).getByRole('link', { name: /ash vane/i })
+    expect(ash).toHaveTextContent(/Studio: London · ~55 mi/)
+    const bone = within(card('Raven sleeve')).getByRole('link', { name: /@bone/i })
+    expect(bone).toHaveTextContent(/Convention: UK Tattoo Fest · 13–14 March 2027/)
+    expect(bone).not.toHaveTextContent(/Studio:/)
+    expect(screen.getByText(/Miles are approximate, from Milton Keynes/)).toBeInTheDocument()
+  })
+
+  it('opens Compare on the finalists, in the order Plan shows them', () => {
+    renderPlan()
+    const compare = within(card('Raven sleeve')).getByRole('link', { name: 'Compare finalists for Raven sleeve' })
+    expect(compare).toHaveAttribute('href', '/gallery?view=compare&idea=i1&artists=ash%2Cbone%2Ccinder')
+  })
+
+  it('offers no Compare with only one artist to compare', () => {
+    renderPlan({ ideas: [idea({ tags: ['fine-line'] })] })
+    expect(within(card('Raven sleeve')).queryByRole('link', { name: /compare finalists/i })).toBeNull()
   })
 
   it('shows empty note when artists have no rank history yet (#188)', () => {

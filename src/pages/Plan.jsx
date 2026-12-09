@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { MapPin } from 'lucide-react'
+import { Columns2 } from 'lucide-react'
 import ArtistImage from '../components/ArtistImage'
 import TagPill from '../components/TagPill'
 import EmptyState from '../components/EmptyState'
@@ -8,11 +8,14 @@ import StartChecklist from '../components/StartChecklist'
 import SampleArtistNotice from '../components/SampleArtistNotice'
 import NearbySoon from '../components/NearbySoon'
 import TasteOverTime from '../components/TasteOverTime'
+import ArtistReach from '../components/ArtistReach'
 import { readNearbyRadius } from '../data/nearbyRadius'
 import { IDEA_STATUSES } from '../data/brief'
 import { artistsForIdeaPhotos } from '../data/ideaMatch'
 import useIdeaPhotoVectors from '../hooks/useIdeaPhotoVectors'
-import { nearbySoon, formatSpotDates, todayIso } from '../data/guestSpots'
+import { todayIso } from '../data/guestSpots'
+import { artistReach } from '../data/reach'
+import { finalistsLink } from '../data/finalists'
 
 // Plan (#220, group D) answers one question: which artist for which idea. It
 // replaced Pipeline, which was built around a contact workflow (researching →
@@ -20,17 +23,19 @@ import { nearbySoon, formatSpotDates, todayIso } from '../data/guestSpots'
 // up to three saved artists: the ones already linked to it, then the closest
 // by shared styles, with rank breaking ties. Where the Idea's reference photos
 // and the artists' photos are in the style index, closeness in look counts too
-// (#290), and each artist shows their photo nearest the Idea's.
+// (#290), and each artist shows their photo nearest the Idea's. Each row also
+// says how you can get to the artist (#293), and Compare finalists opens them
+// side by side with the Idea's photos.
 
 const rise = (step) => ({ animationDelay: `${step * 70}ms`, animationFillMode: 'both' })
 const artistLabel = (artist) => artist.name || `@${artist.handle}`
 
-function ArtistRow({ artist, linked, overlapTags, closestImage, closeInLook, spot }) {
+function ArtistRow({ artist, linked, overlapTags, closestImage, closeInLook, reach }) {
   const shared = overlapTags.length
   return (
     <li>
       <Link
-        to={`/gallery?artist=${encodeURIComponent(artist.id)}${spot ? '#guest-spots' : ''}`}
+        to={`/gallery?artist=${encodeURIComponent(artist.id)}${reach.guestSpot ? '#guest-spots' : ''}`}
         className="group flex items-center gap-3 min-h-14 py-2 pr-1 hover:bg-ink-muted/40 rounded-xs transition-colors"
       >
         <span className="w-10 h-12 shrink-0 overflow-hidden rounded-xs bg-ink-muted">
@@ -45,13 +50,7 @@ function ArtistRow({ artist, linked, overlapTags, closestImage, closeInLook, spo
             {shared > 0 && <span>{shared} shared {shared === 1 ? 'style' : 'styles'}</span>}
             {closeInLook && <span>Close in look</span>}
           </span>
-          {spot && (
-            <span className="flex items-center gap-1 font-mono text-[0.6875rem] text-accent/90 tracking-wide mt-0.5 truncate">
-              <MapPin size={12} aria-hidden="true" className="shrink-0" />
-              <span className="sr-only">Nearby soon: </span>
-              {spot.city} · {formatSpotDates(spot)}
-            </span>
-          )}
+          <ArtistReach reach={reach} inline className="mt-0.5" />
         </span>
         {artist.rank != null && <span className="font-mono text-xs text-cream-muted/70 shrink-0">#{artist.rank}</span>}
       </Link>
@@ -59,13 +58,16 @@ function ArtistRow({ artist, linked, overlapTags, closestImage, closeInLook, spo
   )
 }
 
-function IdeaCard({ idea, artists, getVec, nearbyByArtist, step }) {
+function IdeaCard({ idea, artists, getVec, reachFor, step }) {
   const titleId = useId()
   const status = IDEA_STATUSES.find((s) => s.value === (idea.status || 'idea')) || IDEA_STATUSES[0]
   const rows = artistsForIdeaPhotos(idea, artists, getVec)
   const hasTags = idea.tags?.length > 0
   const ideaLink = `/brief?idea=${encodeURIComponent(idea.id)}`
   const hintClass = 'font-body text-sm text-cream-muted leading-relaxed'
+  // Compare needs two: the rows shown here, plus any linked artist they left out.
+  const savedIds = new Set(artists.map((a) => a.id))
+  const finalistCount = new Set([...rows.map((r) => r.artist.id), ...(idea.linkedArtists || []).filter((id) => savedIds.has(id))]).size
 
   return (
     <article
@@ -87,8 +89,18 @@ function IdeaCard({ idea, artists, getVec, nearbyByArtist, step }) {
 
       {rows.length > 0 && (
         <ol aria-label={`Artists for ${idea.title || 'this idea'}`} className="mt-3 divide-y divide-ink-border/60">
-          {rows.map((row) => <ArtistRow key={row.artist.id} {...row} spot={nearbyByArtist.get(row.artist.id)} />)}
+          {rows.map((row) => <ArtistRow key={row.artist.id} {...row} reach={reachFor(row.artist)} />)}
         </ol>
+      )}
+      {finalistCount >= 2 && (
+        <Link
+          to={finalistsLink(idea.id, rows.map((r) => r.artist.id))}
+          aria-label={`Compare finalists for ${idea.title || 'this idea'}`}
+          className="mt-2 min-h-11 inline-flex items-center gap-2 px-3 border border-ink-border hover:border-accent rounded-xs font-body text-sm text-cream transition-colors"
+        >
+          <Columns2 size={16} aria-hidden="true" className="text-accent" />
+          Compare finalists
+        </Link>
       )}
       {!hasTags && rows.length === 0 && (
         <p className={`${hintClass} mt-3`}>
@@ -129,16 +141,16 @@ function MatchIdeaPhotos({ missing, unreadable, progress, error, match }) {
   )
 }
 
-export default function Plan({ artists = [], ideas = [], setArtists = () => {}, today = todayIso() }) {
+export default function Plan({ artists = [], ideas = [], setArtists = () => {}, mergedConventions = [], today = todayIso() }) {
   const [radiusMiles, setRadiusMiles] = useState(readNearbyRadius)
   const openIdeas = useMemo(() => ideas.filter((idea) => (idea.status || 'idea') !== 'done'), [ideas])
   const photos = useIdeaPhotoVectors(artists, openIdeas)
 
-  // The soonest nearby spot per artist, at the same radius the section below uses.
-  const nearbyByArtist = new Map()
-  for (const { artist, spot } of nearbySoon(artists, { today, radiusMiles })) {
-    if (!nearbyByArtist.has(artist.id)) nearbyByArtist.set(artist.id, spot)
-  }
+  // How to reach each artist (#293): guest spots at the same radius the
+  // section below uses, conventions from the merged attendance, the studio.
+  const [y, m, d] = today.split('-').map(Number)
+  const now = new Date(y, m - 1, d, 12)
+  const reachFor = (artist) => artistReach(artist, { conventions: mergedConventions, today, now, radiusMiles })
 
   return (
     <main className="min-h-screen bg-ink-black pt-safe-top">
@@ -147,6 +159,9 @@ export default function Plan({ artists = [], ideas = [], setArtists = () => {}, 
           <h1 className="font-display text-5xl text-cream leading-none tracking-tight">Plan</h1>
           <p className="font-body text-sm text-cream-muted leading-relaxed mt-4 max-w-prose">
             Which artist for which idea. Each open idea sits beside the saved artists who suit it: the ones you linked, then the best by shared styles and look, then your rank.
+          </p>
+          <p className="font-body text-xs text-cream-muted leading-relaxed mt-2 max-w-prose">
+            Under each artist, how to get to them: a guest spot, a show they're at, their studio. Miles are approximate, from Milton Keynes.
           </p>
         </header>
 
@@ -167,7 +182,7 @@ export default function Plan({ artists = [], ideas = [], setArtists = () => {}, 
                 />
               ) : (
                 openIdeas.map((idea, i) => (
-                  <IdeaCard key={idea.id} idea={idea} artists={artists} getVec={photos.getVec} nearbyByArtist={nearbyByArtist} step={i + 1} />
+                  <IdeaCard key={idea.id} idea={idea} artists={artists} getVec={photos.getVec} reachFor={reachFor} step={i + 1} />
                 ))
               )}
             </div>
