@@ -1,13 +1,23 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { ArrowLeft } from 'lucide-react'
 import ArtistImage from './ArtistImage'
+import ArtistReach from './ArtistReach'
+import RefImage from './RefImage'
+import OfflinePhoto from './OfflinePhoto'
 import useMediaQuery from '../hooks/useMediaQuery'
 import { activateOnKey } from '../a11y/activate'
+import { artistReach } from '../data/reach'
+import { readNearbyRadius } from '../data/nearbyRadius'
+import { normalizeReferenceImages } from '../data/referenceImages'
 
 // #220 E: a column is a name and one run of large photos. Columns grow with
 // their photos and the page scrolls them together: each used to scroll inside
 // its own fixed-height box, which on a phone ran under the tab bar. The handle, studio and
 // tag pills that sat on every card are on the artist's own page.
-function CompareColumn({ artist, onOpen, onRemove }) {
+// #293: each column also says how you can get to the artist (guest spot,
+// convention, studio), the deciding question once the look is settled.
+function CompareColumn({ artist, reach, onOpen, onRemove }) {
   const displayName = artist.name || `@${artist.handle}`
 
   return (
@@ -32,6 +42,7 @@ function CompareColumn({ artist, onOpen, onRemove }) {
           ×
         </button>
       </div>
+      {reach && <ArtistReach reach={reach} className="px-3 py-2 border-b border-ink-border/50" />}
 
       {/* Scrollable images */}
       <div className="p-1.5">
@@ -99,35 +110,108 @@ function ArtistPicker({ artists, selected, onSelect }) {
   )
 }
 
+// Finalists mode (#293): opened from Plan with an Idea. Its reference photos
+// sit at the top, so every artist is judged against the same picture, and its
+// finalists fill the columns. More finalists than fit are a row of names to
+// swap in.
+function FinalistsHeader({ idea, finalists, shownIds, onPick }) {
+  const photos = normalizeReferenceImages(idea.images || [])
+  const title = idea.title || 'Untitled idea'
+  return (
+    <div className="mb-4">
+      <Link to="/plan" className="-ml-1 min-h-11 inline-flex items-center gap-1 px-1 font-mono text-xs tracking-widest uppercase text-cream-muted hover:text-cream transition-colors">
+        <ArrowLeft size={14} aria-hidden="true" /> Plan
+      </Link>
+      <p className="font-mono text-[0.6875rem] tracking-widest uppercase text-cream-muted mt-1">Finalists for</p>
+      <h2 className="font-display text-2xl text-cream leading-tight">{title}</h2>
+      {photos.length > 0 && (
+        <ul aria-label={`Reference photos for ${title}`} className="mt-3 flex gap-1.5 overflow-x-auto scrollbar-thin pb-1">
+          {photos.map((image, i) => (
+            <li key={image.key || image.url || i} className="w-28 h-28 shrink-0 rounded-xs overflow-hidden bg-ink-muted">
+              <RefImage
+                src={image}
+                alt={image.note || `Reference ${i + 1}`}
+                className="w-full h-full object-cover"
+                loading={<div className="w-full h-full bg-ink-muted" aria-busy="true" />}
+                fallback={<OfflinePhoto className="w-full h-full" compact />}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {finalists.length > shownIds.length && (
+        <div role="group" aria-label="Finalists to compare" className="mt-3 flex flex-wrap gap-1.5">
+          {finalists.map((artist) => {
+            const shown = shownIds.includes(artist.id)
+            return (
+              <button
+                key={artist.id}
+                type="button"
+                aria-pressed={shown}
+                onClick={() => onPick(artist.id)}
+                className={`min-h-11 max-w-full px-3 rounded-xs border font-body text-sm truncate transition-colors ${
+                  shown ? 'border-accent/60 bg-accent/10 text-cream' : 'border-ink-border text-cream-muted hover:text-cream'
+                }`}
+              >
+                {artist.name || `@${artist.handle}`}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <p className="font-body text-xs text-cream-muted/80 mt-3">Miles are approximate, from Milton Keynes.</p>
+    </div>
+  )
+}
+
 // Two fit side by side on a phone with photos still worth looking at.
 const MAX_WIDE = 4
 const MAX_PHONE = 2
 
-export default function CompareView({ artists, onOpenArtist }) {
-  const [selectedIds, setSelectedIds] = useState([])
+export default function CompareView({ artists, onOpenArtist, finalists = null, conventions = [], now = undefined }) {
+  // null until the user changes the columns: until then the finalists (if
+  // any) fill them, which also covers artists that arrive after the first paint.
+  const [chosen, setChosen] = useState(null)
+  const [radiusMiles] = useState(readNearbyRadius)
   const maxCompare = useMediaQuery('(min-width: 768px)') ? MAX_WIDE : MAX_PHONE
+  const selectedIds = chosen ?? finalists?.ids ?? []
 
   // Sliced, so picks made on a wide screen do not crush a narrow one.
   const selected = selectedIds
     .map((id) => artists.find((a) => a.id === id))
     .filter(Boolean)
     .slice(0, maxCompare)
+  const finalistArtists = (finalists?.ids || []).map((id) => artists.find((a) => a.id === id)).filter(Boolean)
+  const reachFor = (artist) => artistReach(artist, { conventions, radiusMiles, ...(now ? { now } : {}) })
 
   // Built from what is on screen, not the raw ids, so an artist hidden by a
   // narrower screen or since removed never blocks or jumps into a slot.
   function addArtist(id) {
     if (selected.length < maxCompare) {
-      setSelectedIds([...selected.map((a) => a.id), id])
+      setChosen([...selected.map((a) => a.id), id])
     }
   }
 
   function removeArtist(id) {
-    setSelectedIds((prev) => prev.filter((x) => x !== id))
+    setChosen(selected.map((a) => a.id).filter((x) => x !== id))
   }
+
+  // A finalist's name: shown ones leave; others take a free column, or the
+  // last one when the row is full.
+  function pickFinalist(id) {
+    const ids = selected.map((a) => a.id)
+    if (ids.includes(id)) setChosen(ids.filter((x) => x !== id))
+    else setChosen(ids.length < maxCompare ? [...ids, id] : [...ids.slice(0, -1), id])
+  }
+
+  const header = finalists && (
+    <FinalistsHeader idea={finalists.idea} finalists={finalistArtists} shownIds={selected.map((a) => a.id)} onPick={pickFinalist} />
+  )
 
   if (selected.length === 0) {
     return (
       <div className="px-4">
+        {header}
         <div className="flex flex-col items-center justify-center py-16 text-center">
           <span className="text-5xl mb-4 opacity-10">⊞</span>
           <p className="text-cream-muted/60 font-body text-sm mb-4">Select artists to compare side by side.</p>
@@ -141,6 +225,7 @@ export default function CompareView({ artists, onOpenArtist }) {
 
   return (
     <div className="px-4">
+      {header}
       {/* Comparison grid */}
       <div
         className="grid items-start gap-2 md:gap-3 pb-6"
@@ -152,6 +237,7 @@ export default function CompareView({ artists, onOpenArtist }) {
           <CompareColumn
             key={artist.id}
             artist={artist}
+            reach={reachFor(artist)}
             onOpen={onOpenArtist}
             onRemove={() => removeArtist(artist.id)}
           />

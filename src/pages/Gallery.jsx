@@ -31,6 +31,7 @@ import WallView from '../components/WallView'
 import NearbySoon from '../components/NearbySoon'
 import FilmstripView from '../components/FilmstripView'
 import CompareView from '../components/CompareView'
+import { finalistsFromParams } from '../data/finalists'
 import TagPill from '../components/TagPill'
 import AddArtistForm from '../components/AddArtistForm'
 import ArtistTable from '../components/ArtistTable'
@@ -122,7 +123,9 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
   // Back from a photo picked there returns to the results.
   const searchSheet = useOverlayParam('search')
   const photo = useOverlayParam('photo')
-  const [viewMode, setViewMode] = useState('wall')
+  // ?view=compare&idea=<id> opens Compare on an Idea's finalists, from Plan (#293).
+  const [viewMode, setViewMode] = useState(() => (searchParams.get('view') === 'compare' ? 'compare' : 'wall'))
+  const finalists = viewMode === 'compare' ? finalistsFromParams(searchParams, ideas, artists) : null
   const showsWall = viewMode === 'wall' || artists.length === 0
   const favActive = favOnly && showsWall
   const chipLabel = [favActive && 'Favourites', activeTag].filter(Boolean).join(' · ')
@@ -132,6 +135,7 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
   function changeView(mode) {
     setViewMode(mode)
     setEditing(false)
+    if (searchParams.has('view')) setSearchParams((p) => { for (const k of ['view', 'idea', 'artists']) p.delete(k); return p }, { replace: true })
   }
   // A photo picked in Search opens in the Wall's viewer, over the results. A
   // filter that would hide it is cleared, so the viewer's list is the real wall.
@@ -559,7 +563,7 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
       ) : viewMode === 'filmstrip' ? (
         <FilmstripView artists={sorted} onOpenArtist={openArtist} onSetRank={setRank} />
       ) : viewMode === 'compare' ? (
-        <CompareView artists={artists} onOpenArtist={openArtist} />
+        <CompareView key={finalists?.idea.id} artists={artists} onOpenArtist={openArtist} finalists={finalists} conventions={mergedConventions} />
       ) : (
         <div className="px-4 max-w-7xl mx-auto">
           {/* #70: only grid has cards to drag, so the toggle lives with the grid.
