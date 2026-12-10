@@ -63,6 +63,29 @@ up to four on a wider screen.
 
 ![Compare view](../public/guide/gallery-compare.png)
 
+Under each name is how you can get to that artist, soonest first, one short line each:
+
+- a **pin** for their soonest guest spot within your Nearby soon radius, in the next 90 days;
+- a **ticket** for the soonest convention you've marked them as attending on the Radar
+  (including from a show's line-up, with **Attending?**);
+- a **shop** for their studio's city.
+
+Miles are approximate driving distances from Milton Keynes ("local" means in Milton Keynes);
+a note above the columns says so whenever any are shown.
+Nothing shows for a way that isn't known: a studio still marked TBC, a city the app can't
+place, or a show that's over.
+
+#### Finalists for an idea
+On the Plan page, **Side by side** at the foot of an idea opens this view already set up for it: the idea's
+reference photos at the top, so every artist is judged against the same picture, and the
+artists Plan suggested for it (plus any you linked) in the columns. When there are more
+finalists than fit, a row of their names sits above the columns: tap a highlighted name to
+take that artist out, or another name to bring them in (when both columns are full, they
+take the right-hand one).
+**← Plan**, or the browser's Back, returns to Plan.
+
+![Compare finalists for an idea, with where each artist can be reached](../public/guide/compare-finalists.png)
+
 ---
 
 ## Opening an artist

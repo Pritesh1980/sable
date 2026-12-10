@@ -181,9 +181,21 @@ same list along the **top on a laptop**.
 **More → Plan** answers one question: which artist for which idea. Each open idea
 (not yet Done) sits beside up to three saved artists: any you already linked to it,
 then the ones sharing the most of its styles, with your rank breaking ties. Each row
-says how many styles it shares, and a pin marks an artist with a guest spot nearby
-soon. An idea with no styles yet asks for some. Tap an idea to edit it, or an artist
-to open their page.
+says how many styles it shares. An idea with no styles yet asks for some. Tap an idea
+to edit it, or an artist to open their page.
+
+**How to get to each artist.** Under each artist's name, soonest first, one short
+line for each way that's known: a **pin** for a guest spot nearby soon, a **ticket**
+for the next convention you've marked them as attending (Radar), and a **shop** for
+their studio's city. Miles are approximate, from Milton Keynes ("local" means in
+Milton Keynes), as a note under the ideas says. A studio still marked TBC, or a show
+that's over, shows nothing. Tapping an artist whose soonest way is a guest spot opens
+their page at **Guest spots**.
+
+**Side by side.** When an idea has two or more artists, **Side by side** at the foot
+of its card (with how many) opens them in Artists → Compare, with the idea's reference
+photos at the top and the same reach under each name
+([Compare](03-gallery-and-ranking.md#finalists-for-an-idea)). **← Plan** comes back.
 
 **Matching by photos.** Once the style index is built (Artists → any artist →
 **Similar ink**), Plan can also compare an idea's reference photos with your artists'
@@ -196,7 +208,7 @@ are named, with **Try again**. Ideas without photos, and phones without the inde
 matched by styles as before.
 
 Below the ideas, **Nearby soon** lists guest spots by your artists coming up near
-Milton Keynes; its **Within** setting also decides which artists get the pin. A small
+Milton Keynes; its **Within** setting also decides which guest spots show on the rows. A small
 **Nearby soon** chip also sits in the Artists heading.
 
 **Your taste over time** underneath tracks how your ranking evolves once per day per

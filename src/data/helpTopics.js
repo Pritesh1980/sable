@@ -142,10 +142,10 @@ export const HELP_GROUPS = [
         id: 'plan',
         question: 'Which artist should do my idea?',
         steps: [
-          'More → Plan lists each open idea with up to three of your artists.',
-          'Artists you linked come first, then those sharing the most styles, then your rank.',
+          'More → Plan lists each open idea with up to three artists: linked, then most shared styles, then rank.',
           'With the style index built, tap Compare to weigh the idea’s photos too.',
-          'A pin means they have a guest spot nearby soon (add trips on their page).',
+          'Under each artist: guest spot, show or studio, with rough miles.',
+          'Side by side opens them in Compare.',
         ],
         image: 'plan.png',
         guide: '01-getting-started.md#the-plan-page',

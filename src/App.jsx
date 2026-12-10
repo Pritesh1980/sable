@@ -115,7 +115,7 @@ function AppShell() {
               path="/"
               element={<HomeRoute artists={artists} setArtists={setArtists} ideas={ideas} concepts={concepts} />}
             />
-            <Route path="/plan" element={<Plan artists={artists} setArtists={setArtists} ideas={ideas} />} />
+            <Route path="/plan" element={<Plan artists={artists} setArtists={setArtists} ideas={ideas} mergedConventions={mergedConventions} />} />
             {/* #220 D: Pipeline became Plan; keep old links and bookmarks working. */}
             <Route path="/pipeline" element={<Navigate to="/plan" replace />} />
             <Route path="/gallery" element={<Gallery artists={artists} setArtists={setArtists} saved={saved} setSaved={setSaved} favourites={favourites} setFavourites={setFavourites} ideas={ideas} setIdeas={setIdeas} mergedConventions={mergedConventions} />} />
