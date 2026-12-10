@@ -693,7 +693,9 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
             <p className="text-xs font-mono text-accent tracking-widest uppercase mb-2">Artist match view</p>
             <p className="text-cream-muted/90 text-[0.6875rem] font-mono mb-3">
               {hasVisualRanking
-                ? 'Ranked by shared styles and look, then your artist rank.'
+                ? (draft.tags?.length > 0
+                  ? 'Ranked by shared styles and look, then your artist rank.'
+                  : 'Ranked by look, then your artist rank.')
                 : 'Ranked by shared styles, then your artist rank.'}
             </p>
             <ol aria-label="Matching artists" className="space-y-2">
@@ -728,14 +730,11 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
                               <span className="font-mono text-[0.6875rem] text-accent shrink-0">{overlapTags.length} match</span>
                             )}
                           </div>
-                          {(artist.rank != null || closeInLook || (visualZ > 0 && overlapTags.length === 0)) && (
-                            <p className="flex flex-wrap items-center gap-x-2 font-mono text-[0.6875rem] text-cream-muted/70 mt-1">
-                              {artist.rank != null && <span>#{artist.rank}</span>}
-                              {closeInLook ? (
-                                <span className="text-accent">Close in look</span>
-                              ) : (visualZ > 0 && overlapTags.length === 0) ? (
-                                <span className="text-accent">Look match</span>
-                              ) : null}
+                          {(linked || artist.rank != null || closeInLook) && (
+                            <p className="flex flex-wrap items-center gap-x-2 font-mono text-[0.6875rem] text-cream-muted mt-1">
+                              {linked && <span className="text-accent uppercase">Linked</span>}
+                              {artist.rank != null && <span className="text-cream-muted/70">#{artist.rank}</span>}
+                              {closeInLook && <span>Close in look</span>}
                             </p>
                           )}
                           {rationale && (
@@ -763,7 +762,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
 
         <div>
           <p className="text-xs font-mono text-cream-muted tracking-widest uppercase mb-3">Linked Artists</p>
-          {!draft.linkedArtists?.length && matches.length === 0 && !photos.missing && !photos.progress && (
+          {!draft.linkedArtists?.length && matches.length === 0 && (!photos.missing || photos.unreadable === photos.missing) && !photos.progress && (
             <p className="text-cream-muted/60 text-xs font-mono mb-2">Add style tags above to get artist suggestions.</p>
           )}
           <div className="space-y-1">
@@ -771,6 +770,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
               <button
                 key={a.id}
                 type="button"
+                aria-pressed={true}
                 onClick={() => toggleArtist(a.id)}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xs text-sm font-body transition-colors border border-accent/40 bg-accent/5 text-cream"
               >
@@ -782,6 +782,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
               <button
                 key={a.id}
                 type="button"
+                aria-pressed={false}
                 onClick={() => toggleArtist(a.id)}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xs text-sm font-body transition-colors border border-ink-border text-cream-muted hover:border-cream-muted/50"
               >

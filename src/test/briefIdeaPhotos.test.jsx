@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
+import { refIdentity } from '../data/imageRef'
 
 // #292: Brief's idea editor ranks artists by an Idea's reference photos as
 // well as its styles, matching Plan and reading the style index only. The
@@ -10,14 +11,15 @@ vi.mock('../data/styleIndex', () => ({
   loadVectors: vi.fn(async (sources) => {
     const out = new Map()
     for (const s of sources) for (const image of s.images || []) {
-      const id = typeof image === 'string' ? `path:${image}` : `key:${image.key}`
-      if (index.has(id)) out.set(id, index.get(id))
+      const id = refIdentity(image)
+      if (id && index.has(id)) out.set(id, index.get(id))
     }
     return out
   }),
   buildStyleIndex: vi.fn(async (sources) => {
     for (const s of sources) for (const image of s.images || []) {
-      if (image.key) index.set(`key:${image.key}`, [1, 0, 0])
+      const id = refIdentity(image)
+      if (id) index.set(id, [1, 0, 0])
     }
   }),
 }))
@@ -89,6 +91,7 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     await screen.findByDisplayValue('Dot mandala')
     await waitFor(() => expect(suggestedNames()).toHaveLength(1))
     expect(suggestedNames()[0]).toMatch(/Liner/)
+    expect(screen.getByText('Ranked by shared styles, then your artist rank.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
     expect(getEmbedder).not.toHaveBeenCalled()
   })
@@ -106,6 +109,7 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     const [[sources]] = buildStyleIndex.mock.calls
     expect(sources.flatMap((s) => s.images)).toEqual([{ key: 'user/u1/dot-ref.jpg', note: '' }])
     await waitFor(() => expect(suggestedNames()[0]).toMatch(/Dotty/))
+    expect(screen.getByText('Ranked by shared styles and look, then your artist rank.')).toBeInTheDocument()
   })
 
   it('ranks by photos once the Idea photo is indexed, showing the closest photo and why', async () => {
@@ -156,16 +160,18 @@ describe('Brief matches Ideas by their photos (#292)', () => {
 
     fireEvent.click(button)
     await waitFor(() => expect(suggestedNames()[0]).toMatch(/Dotty/))
+    expect(screen.getByText('Ranked by look, then your artist rank.')).toBeInTheDocument()
     expect(screen.queryByText(/Add style tags above to get artist suggestions/i)).not.toBeInTheDocument()
   })
 
-  it('says which photos could not be read, and offers to try again', async () => {
+  it('says when 1 photo could not be read, offers to try again, and keeps tag guidance', async () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
     buildStyleIndex.mockImplementationOnce(async () => {})
-    renderBrief()
+    renderBrief([{ ...photoIdea, tags: [] }])
     fireEvent.click(await screen.findByRole('button', { name: /^compare$/i }))
-    expect(await screen.findByText(/1 idea photo couldn't be read/i)).toBeInTheDocument()
+    expect(await screen.findByText(/1 idea photo couldn't be read\. It may need a connection\./i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+    expect(screen.getByText(/Add style tags above to get artist suggestions/i)).toBeInTheDocument()
   })
 
   it('shows an error alert when comparing fails', async () => {
@@ -191,29 +197,37 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
   })
 
-  it('shows comparing progress while embedding on tap', async () => {
+  it('keeps the button aria-disabled while comparing and announces completion', async () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
     let release
-    buildStyleIndex.mockImplementationOnce(async (_sources, { onProgress }) => {
+    buildStyleIndex.mockImplementationOnce(async (sources, { onProgress }) => {
       onProgress?.({ done: 0, total: 1 })
       await new Promise((resolve) => { release = resolve })
+      for (const s of sources) for (const image of s.images || []) {
+        const id = refIdentity(image)
+        if (id) index.set(id, [1, 0, 0])
+      }
     })
     renderBrief()
     fireEvent.click(await screen.findByRole('button', { name: /^compare$/i }))
     const status = await screen.findByText(/comparing idea photos… 0\/1/i)
     expect(status).toHaveAttribute('role', 'status')
-    expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
+    const busyButton = screen.getByRole('button', { name: /comparing…/i })
+    expect(busyButton).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(busyButton)
+    expect(buildStyleIndex).toHaveBeenCalledTimes(1)
     release()
-    await waitFor(() => expect(screen.queryByText(/comparing idea photos/i)).toBeNull())
+    expect(await screen.findByText(/photos compared — artist matches updated\./i)).toHaveAttribute('role', 'status')
   })
 
-  it('re-ranks when an indexed photo is added inside the editor, and toggles artist linking', async () => {
+  it('re-ranks when an indexed non-artist URL is pasted, and shows visible Linked indicator + aria-pressed', async () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
+    index.set('url:https://example.com/custom-dot.jpg', [1, 0, 0])
     renderBrief([{ ...photoIdea, images: [] }])
     await screen.findByDisplayValue('Dot mandala')
     await waitFor(() => expect(suggestedNames()).toEqual([expect.stringMatching(/Liner/)]))
 
-    fireEvent.change(screen.getByPlaceholderText('Paste image URL…'), { target: { value: '/dot1.jpg' } })
+    fireEvent.change(screen.getByPlaceholderText('Paste image URL…'), { target: { value: 'https://example.com/custom-dot.jpg' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add', exact: true }))
     await waitFor(() => expect(suggestedNames()[0]).toMatch(/Dotty/))
     expect(getEmbedder).not.toHaveBeenCalled()
@@ -222,9 +236,10 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     expect(dottyButton).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(dottyButton)
     expect(dottyButton).toHaveAttribute('aria-pressed', 'true')
+    expect(within(dottyButton).getByText('Linked')).toBeInTheDocument()
   })
 
-  it('keeps matches beyond the top 8 reachable under Linked Artists', async () => {
+  it('keeps matches beyond the top 8 reachable under Linked Artists with aria-pressed', async () => {
     const many = Array.from({ length: 9 }, (_, i) => ({
       id: `a${i + 1}`,
       handle: `artist${i + 1}`,
@@ -241,17 +256,22 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     await screen.findByDisplayValue('Dot mandala')
     const matched = within(screen.getByRole('list', { name: 'Matching artists' })).getAllByRole('button')
     expect(matched).toHaveLength(8)
-    expect(screen.getByRole('button', { name: 'Artist 9' })).toBeInTheDocument()
+    const ninth = screen.getByRole('button', { name: 'Artist 9' })
+    expect(ninth).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('labels moderately closer photo matches without showing 0 match', async () => {
+  it('omits both 0 match and Close in look for moderate matches while keeping closest photo', async () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
-    // Equally close to dot and line, slightly above average vs shade1 (z > 0, z < 1).
-    index.set('key:user/u1/dot-ref.jpg', [0.7, 0.7, 0])
+    // Dotty (z ≈ 0.88) and Liner (z ≈ 0.51) are both moderately closer (0 < z < 1);
+    // Liner's images[0] is /line1.jpg, so showing /line2.jpg proves closestImage is used.
+    index.set('key:user/u1/dot-ref.jpg', [0.6, 0.8, 0])
     renderBrief([{ ...photoIdea, tags: [] }])
-    await waitFor(() => expect(suggestedNames().length).toBeGreaterThan(0))
+    await waitFor(() => expect(suggestedNames()).toHaveLength(2))
     const list = screen.getByRole('list', { name: 'Matching artists' })
     expect(within(list).queryByText(/0 match/i)).not.toBeInTheDocument()
-    expect(within(list).getAllByText(/look match/i).length).toBeGreaterThan(0)
+    expect(within(list).queryByText(/close in look/i)).not.toBeInTheDocument()
+    const liner = within(list).getAllByRole('listitem')[1]
+    expect(liner).toHaveTextContent(/Liner/)
+    expect(liner.querySelector('img')?.getAttribute('src') || '').toMatch(/line2\.jpg$/)
   })
 })

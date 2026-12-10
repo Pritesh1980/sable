@@ -1,29 +1,53 @@
+import { useState } from 'react'
+
 // Shown only when the artists are in the style index but some Ideas' photos
 // are not. Comparing them is a tap, because the first run downloads the model.
 export default function MatchIdeaPhotos({ missing, unreadable, progress, error, match, className = 'mt-6' }) {
-  if (!missing && !progress && !error) return null
+  const [prevBusy, setPrevBusy] = useState(false)
+  const [completed, setCompleted] = useState(false)
+  const busy = Boolean(progress)
+
+  if (busy !== prevBusy) {
+    setPrevBusy(busy)
+    if (!busy && !missing && !error) setCompleted(true)
+    else if (busy) setCompleted(false)
+  } else if (completed && (missing || error)) {
+    setCompleted(false)
+  }
+
+  if (!missing && !busy && !error) {
+    return completed ? (
+      <p role="status" className="sr-only">Photos compared — artist matches updated.</p>
+    ) : null
+  }
+
   const photos = missing === 1 ? '1 idea photo' : `${missing} idea photos`
+  const pronoun = unreadable === 1 ? 'It' : 'They'
   let text = ''
-  if (progress) text = `Comparing idea photos… ${progress.done}/${progress.total}`
-  else if (unreadable) text = `${unreadable === missing ? photos : `${unreadable} of ${photos}`} couldn't be read. They may need a connection.`
+  if (busy) text = `Comparing idea photos… ${progress.done}/${progress.total}`
+  else if (unreadable) text = `${unreadable === missing ? photos : `${unreadable} of ${photos}`} couldn't be read. ${pronoun} may need a connection.`
   else if (missing) text = `Compare ${photos} with your artists' work, so look counts as well as styles. Runs on this phone; the first time downloads the style model.`
+
+  const buttonLabel = busy ? 'Comparing…' : (unreadable ? 'Try again' : 'Compare')
+
   return (
     <div className={`${className} border-y border-ink-border py-3`.trim()}>
       {text && (
-        <div className="flex items-center justify-between gap-3">
-          <p role={progress ? 'status' : undefined} className="font-body text-sm text-cream-muted leading-snug min-w-0">{text}</p>
-          {!progress && (
+        <div className="flex flex-col items-start gap-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between">
+          <p role="status" className="font-body text-sm text-cream-muted leading-snug min-w-0">{text}</p>
+          {(busy || missing > 0) && (
             <button
               type="button"
-              onClick={match}
-              className="shrink-0 min-h-11 px-3 border border-ink-border hover:border-accent rounded-xs font-body text-sm text-cream transition-colors focus-visible:outline-2 focus-visible:outline-accent"
+              aria-disabled={busy || undefined}
+              onClick={() => { if (!busy) match() }}
+              className="shrink-0 min-h-11 px-3 border border-ink-border hover:border-accent rounded-xs font-body text-sm text-cream transition-colors aria-disabled:opacity-60 aria-disabled:cursor-default focus-visible:outline-2 focus-visible:outline-accent"
             >
-              {unreadable ? 'Try again' : 'Compare'}
+              {buttonLabel}
             </button>
           )}
         </div>
       )}
-      {error && <p role="alert" className={`font-body text-sm text-accent ${text ? 'mt-2' : ''}`}>{error}</p>}
+      {error && <p role="alert" className={`font-body text-sm text-accent-hover ${text ? 'mt-2' : ''}`}>{error}</p>}
     </div>
   )
 }
