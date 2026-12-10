@@ -132,7 +132,7 @@ export const HELP_GROUPS = [
         steps: [
           'Ideas → +, add title, styles, placement and photos (upload, URL, or Wall & Favourites), then Add.',
           'Tap Mark up on a photo to circle or point at details without changing the original.',
-          'Artists with matching styles appear in the editor: tap one to link them.',
+          'Matching artists (by styles, or compared photos) appear: tap to link.',
           'Preview card crops photos and toggles markup; Share as image exports the card.',
         ],
         image: 'brief-idea-editor.png',

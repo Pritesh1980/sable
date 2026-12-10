@@ -12,12 +12,13 @@ import ArmPlacementDrawer from '../components/ArmPlacementDrawer'
 import { limbFor } from '../data/placement3d'
 import GeneratedArtworkNotice from '../components/GeneratedArtworkNotice'
 import { STYLE_TAGS, PLACEMENTS } from '../data/artists'
-import { IDEA_STATUSES, matchArtistsToIdea } from '../data/brief'
+import { IDEA_STATUSES } from '../data/brief'
 import { shareOrDownloadBriefCard } from '../data/briefCard'
 import usePreparedBriefCard from '../hooks/usePreparedBriefCard'
 import BriefCardPreview from '../components/BriefCardPreview'
 import PhotoMarkupModal from '../components/PhotoMarkupModal'
 import LibraryPhotoPicker from '../components/LibraryPhotoPicker'
+import MatchIdeaPhotos from '../components/MatchIdeaPhotos'
 import { buildLibraryPhotoItems } from '../data/wallIdeas'
 import {
   moveReferenceImage,
@@ -39,9 +40,10 @@ import { analyzeIdeaImageWithGemini } from '../data/screenshotIntake'
 import {
   buildMatchRationale,
   getImageNote,
-  matchArtistsForIdea,
   normalizeReferenceImages,
 } from '../data/planning'
+import { CLOSE_IN_LOOK_Z, rankArtistsForIdeaPhotos } from '../data/ideaMatch'
+import useIdeaPhotoVectors from '../hooks/useIdeaPhotoVectors'
 import { itemIdentity } from '../data/undoableRemoval'
 import { activateOnKey } from '../a11y/activate'
 import EmptyState from '../components/EmptyState'
@@ -220,10 +222,15 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
     }
   }
 
-  const matches = matchArtistsForIdea(draft, artists)
-  const suggested = matchArtistsToIdea(draft, artists).filter(
-    (a) => !draft.linkedArtists?.includes(a.id)
+  const draftIdeaPhotos = useMemo(() => [{ images: draft.images }], [draft.images])
+  const photos = useIdeaPhotoVectors(artists, draftIdeaPhotos)
+  const matches = useMemo(
+    () => rankArtistsForIdeaPhotos(draft, artists, photos.getVec),
+    [draft, artists, photos.getVec]
   )
+  const hasVisualRanking = matches.some((m) => m.visualZ !== undefined)
+  const displayedMatches = matches.slice(0, 8)
+  const displayedMatchIds = new Set(displayedMatches.map((m) => m.artist.id))
 
   function toggleTag(tag) {
     touch('tags')
@@ -650,7 +657,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
           <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={addFiles} />
           <div className="flex gap-2">
             <input
-              className="flex-1 bg-ink-muted border border-ink-border rounded-xs px-3 py-2 text-sm text-cream outline-hidden focus:border-cream-muted/50 font-mono placeholder-cream-muted/60"
+              className="flex-1 min-w-0 bg-ink-muted border border-ink-border rounded-xs px-3 py-2 text-sm text-cream outline-hidden focus:border-cream-muted/50 font-mono placeholder-cream-muted/60"
               placeholder="Paste image URL…"
               value={newImage}
               onChange={(e) => setNewImage(e.target.value)}
@@ -678,106 +685,108 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
           )}
         </div>
 
+        <MatchIdeaPhotos {...photos} className="" />
+
         {/* Ranked matches */}
         {matches.length > 0 && (
           <div>
             <p className="text-xs font-mono text-accent tracking-widest uppercase mb-2">Artist match view</p>
-            <p className="text-cream-muted/90 text-[0.6875rem] font-mono mb-3">Ranked by shared styles, then your artist rank.</p>
-            <div className="space-y-2">
-              {matches.slice(0, 8).map(({ artist, overlapTags }) => {
-                const linked = draft.linkedArtists?.includes(artist.id)
+            <p className="text-cream-muted/90 text-[0.6875rem] font-mono mb-3">
+              {hasVisualRanking
+                ? 'Ranked by shared styles and look, then your artist rank.'
+                : 'Ranked by shared styles, then your artist rank.'}
+            </p>
+            <ol aria-label="Matching artists" className="space-y-2">
+              {displayedMatches.map(({ artist, overlapTags, visualZ = 0, closestImage }) => {
+                const linked = Boolean(draft.linkedArtists?.includes(artist.id))
+                const closeInLook = visualZ >= CLOSE_IN_LOOK_Z
+                const thumb = (visualZ > 0 && closestImage) || artist.images?.[0]
+                const rationale = buildMatchRationale(draft, { artist, overlapTags })
+                const conventions = mergedConventions.filter((c) => c.attendingArtistIds.includes(artist.id))
                 return (
-                  <button
-                    key={artist.id}
-                    onClick={() => toggleArtist(artist.id)}
-                    className={`w-full text-left p-3 rounded-xs text-sm transition-colors border ${
-                      linked
-                        ? 'border-accent/50 bg-accent/5 text-cream'
-                        : 'border-ink-border text-cream-muted hover:border-cream-muted/50'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      {artist.images?.[0] && (
-                        <span className="w-12 h-14 rounded-xs overflow-hidden shrink-0">
-                          <ArtistImage src={artist.images[0]} label={artist.name || `@${artist.handle}`} className="w-full h-full object-cover" monogramClassName="text-xl" />
-                        </span>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-display text-lg leading-tight truncate">{artist.name || `@${artist.handle}`}</p>
-                          <span className="font-mono text-[0.6875rem] text-accent shrink-0">{overlapTags.length} match</span>
-                        </div>
-                        <p className="font-mono text-[0.6875rem] text-cream-muted/70 mt-1">#{artist.rank}</p>
-                        {(() => {
-                          const rationale = buildMatchRationale(draft, { artist, overlapTags })
-                          return rationale ? (
+                  <li key={artist.id}>
+                    <button
+                      type="button"
+                      aria-pressed={linked}
+                      onClick={() => toggleArtist(artist.id)}
+                      className={`w-full text-left p-3 rounded-xs text-sm transition-colors border ${
+                        linked
+                          ? 'border-accent/50 bg-accent/5 text-cream'
+                          : 'border-ink-border text-cream-muted hover:border-cream-muted/50'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        {thumb && (
+                          <span className="w-12 h-14 rounded-xs overflow-hidden shrink-0">
+                            <ArtistImage src={thumb} label={artist.name || `@${artist.handle}`} className="w-full h-full object-cover" monogramClassName="text-xl" />
+                          </span>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="font-display text-lg leading-tight truncate">{artist.name || `@${artist.handle}`}</p>
+                            {overlapTags.length > 0 && (
+                              <span className="font-mono text-[0.6875rem] text-accent shrink-0">{overlapTags.length} match</span>
+                            )}
+                          </div>
+                          {(artist.rank != null || closeInLook || (visualZ > 0 && overlapTags.length === 0)) && (
+                            <p className="flex flex-wrap items-center gap-x-2 font-mono text-[0.6875rem] text-cream-muted/70 mt-1">
+                              {artist.rank != null && <span>#{artist.rank}</span>}
+                              {closeInLook ? (
+                                <span className="text-accent">Close in look</span>
+                              ) : (visualZ > 0 && overlapTags.length === 0) ? (
+                                <span className="text-accent">Look match</span>
+                              ) : null}
+                            </p>
+                          )}
+                          {rationale && (
                             <p className="font-body text-[0.8125rem] text-cream-muted/80 leading-snug mt-1">{rationale}</p>
-                          ) : null
-                        })()}
-                        {(() => {
-                          const conventions = mergedConventions.filter((c) => c.attendingArtistIds.includes(artist.id))
-                          return conventions.length > 0 ? (
+                          )}
+                          {conventions.length > 0 && (
                             <p className="font-mono text-[0.625rem] text-accent/70 tracking-widest mt-1 truncate">
                               ◎ {conventions.map((c) => c.name).join(' · ')}
                             </p>
-                          ) : null
-                        })()}
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          {overlapTags.map((tag) => <TagPill key={tag} tag={tag} active small />)}
+                          )}
+                          {overlapTags.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {overlapTags.map((tag) => <TagPill key={tag} tag={tag} active small />)}
+                            </div>
+                          )}
                         </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                  </li>
                 )
               })}
-            </div>
-          </div>
-        )}
-
-        {/* Suggested artists based on tag match */}
-        {suggested.length > 0 && matches.length === 0 && (
-          <div>
-            <p className="text-xs font-mono text-accent tracking-widest uppercase mb-2">Suggested artists</p>
-            <p className="text-cream-muted/90 text-[0.6875rem] font-mono mb-3">Based on style tag overlap — tap to link</p>
-            <div className="space-y-1">
-              {suggested.map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() => toggleArtist(a.id)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xs text-sm font-body transition-colors border border-accent/20 text-cream-muted hover:border-accent/50 hover:text-cream"
-                >
-                  {a.images?.[0] && <span className="w-6 h-6 rounded-xs overflow-hidden shrink-0"><ArtistImage src={a.images[0]} label={a.name || `@${a.handle}`} className="w-full h-full object-cover" monogramClassName="text-xs" /></span>}
-                  {a.name || `@${a.handle}`}
-                </button>
-              ))}
-            </div>
+            </ol>
           </div>
         )}
 
         <div>
           <p className="text-xs font-mono text-cream-muted tracking-widest uppercase mb-3">Linked Artists</p>
-          {draft.linkedArtists?.length === 0 && suggested.length === 0 && (
+          {!draft.linkedArtists?.length && matches.length === 0 && !photos.missing && !photos.progress && (
             <p className="text-cream-muted/60 text-xs font-mono mb-2">Add style tags above to get artist suggestions.</p>
           )}
           <div className="space-y-1">
             {artists.filter((a) => draft.linkedArtists?.includes(a.id)).map((a) => (
               <button
                 key={a.id}
+                type="button"
                 onClick={() => toggleArtist(a.id)}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xs text-sm font-body transition-colors border border-accent/40 bg-accent/5 text-cream"
               >
                 {a.images?.[0] && <span className="w-6 h-6 rounded-xs overflow-hidden shrink-0"><ArtistImage src={a.images[0]} label={a.name || `@${a.handle}`} className="w-full h-full object-cover" monogramClassName="text-xs" /></span>}
-                {a.name || `@${a.handle}`}
+                <span className="min-w-0 truncate">{a.name || `@${a.handle}`}</span>
               </button>
             ))}
-            {artists.filter((a) => !draft.linkedArtists?.includes(a.id) && !suggested.find((s) => s.id === a.id)).map((a) => (
+            {artists.filter((a) => !draft.linkedArtists?.includes(a.id) && !displayedMatchIds.has(a.id)).map((a) => (
               <button
                 key={a.id}
+                type="button"
                 onClick={() => toggleArtist(a.id)}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xs text-sm font-body transition-colors border border-ink-border text-cream-muted hover:border-cream-muted/50"
               >
                 {a.images?.[0] && <span className="w-6 h-6 rounded-xs overflow-hidden shrink-0"><ArtistImage src={a.images[0]} label={a.name || `@${a.handle}`} className="w-full h-full object-cover" monogramClassName="text-xs" /></span>}
-                {a.name || `@${a.handle}`}
+                <span className="min-w-0 truncate">{a.name || `@${a.handle}`}</span>
               </button>
             ))}
           </div>
