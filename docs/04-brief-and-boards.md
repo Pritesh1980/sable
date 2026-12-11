@@ -49,9 +49,17 @@ visible while you review or change its references.
 
 ### Artists match automatically
 
-As soon as an idea has style tags, the editor shows **matching artists**, ranked by how
-many tags overlap, then their rank. **Tap an artist to link them**
-to the idea. (Before any tags are set, you'll see lighter *suggestions* instead.)
+As soon as an idea has style tags (or indexed reference photos), the editor shows
+**matching artists**, ranked by shared styles, how close your idea's photos look to their
+work, and your artist rank. **Tap an artist to link them** to the idea.
+
+If you've built the style index (Artists → any artist → **Similar ink**) and the idea has
+reference photos that haven't been compared yet, a strip above the list offers
+**Compare**. Nothing downloads until you tap it (the first run downloads the style model;
+after that it runs on this device). Once compared, artists whose work looks closer move up,
+each closer match shows their nearest photo, and a clearly close one says **Close in look**.
+Photos that couldn't be read (for example, offline) are named with **Try again**. Without
+the style index, or on ideas without photos, matching uses style tags and rank as before.
 
 Use the sharing row below **Back** and **Save**. **Share as image** exports a 1080×1350
 brief card ready for an Instagram DM, with the title, placement, style tags, description
