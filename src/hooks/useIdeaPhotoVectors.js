@@ -21,6 +21,12 @@ function notifyIndexListeners() {
   for (const listener of indexListeners) listener()
 }
 
+function compareIds(a, b) {
+  if (a < b) return -1
+  if (a > b) return 1
+  return 0
+}
+
 export default function useIdeaPhotoVectors(artists, ideas) {
   const ideaPhotos = useMemo(() => {
     const seen = new Set()
@@ -49,7 +55,7 @@ export default function useIdeaPhotoVectors(artists, ideas) {
       const id = refIdentity(image)
       if (id) ids.add(id)
     }
-    return [...ids].sort().join('\n')
+    return [...ids].sort(compareIds).join('\n')
   }, [artists, ideaPhotos])
   const latestSourceRef = useRef(source)
   const aliveRef = useRef(true)
