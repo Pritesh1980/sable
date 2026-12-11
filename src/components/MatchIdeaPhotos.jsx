@@ -15,11 +15,8 @@ export default function MatchIdeaPhotos({ missing, unreadable, progress, error, 
     setCompleted(false)
   }
 
-  if (!missing && !busy && !error) {
-    return completed ? (
-      <p role="status" className="sr-only">Photos compared — artist matches updated.</p>
-    ) : null
-  }
+  const showStrip = Boolean(missing || busy || error)
+  if (!showStrip && !completed) return null
 
   const photos = missing === 1 ? '1 idea photo' : `${missing} idea photos`
   const pronoun = unreadable === 1 ? 'It' : 'They'
@@ -29,13 +26,19 @@ export default function MatchIdeaPhotos({ missing, unreadable, progress, error, 
   else if (missing) text = `Compare ${photos} with your artists' work, so look counts as well as styles. Runs on this phone; the first time downloads the style model.`
 
   const buttonLabel = busy ? 'Comparing…' : (unreadable ? 'Try again' : 'Compare')
+  const statusText = showStrip ? text : 'Photos compared — artist matches updated.'
 
   return (
-    <div className={`${className} border-y border-ink-border py-3`.trim()}>
-      {text && (
-        <div className="flex flex-col items-start gap-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between">
-          <p role="status" className="font-body text-sm text-cream-muted leading-snug min-w-0">{text}</p>
-          {(busy || missing > 0) && (
+    <div className={showStrip ? `${className} border-y border-ink-border py-3`.trim() : undefined}>
+      {statusText && (
+        <div className={showStrip ? 'flex flex-col items-start gap-3 min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-between' : undefined}>
+          <p
+            role="status"
+            className={showStrip ? 'font-body text-sm text-cream-muted leading-snug min-w-0' : 'sr-only'}
+          >
+            {statusText}
+          </p>
+          {showStrip && (busy || missing > 0) && (
             <button
               type="button"
               aria-disabled={busy || undefined}
@@ -47,7 +50,7 @@ export default function MatchIdeaPhotos({ missing, unreadable, progress, error, 
           )}
         </div>
       )}
-      {error && <p role="alert" className={`font-body text-sm text-accent-hover ${text ? 'mt-2' : ''}`}>{error}</p>}
+      {showStrip && error && <p role="alert" className={`font-body text-sm text-accent-hover ${text ? 'mt-2' : ''}`}>{error}</p>}
     </div>
   )
 }

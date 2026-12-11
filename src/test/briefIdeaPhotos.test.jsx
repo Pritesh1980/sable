@@ -31,7 +31,7 @@ vi.mock('../data/embedder', () => ({
 
 const { default: Brief } = await import('../pages/Brief')
 const { default: Plan } = await import('../pages/Plan')
-const { buildStyleIndex } = await import('../data/styleIndex')
+const { buildStyleIndex, loadVectors } = await import('../data/styleIndex')
 const { getEmbedder } = await import('../data/embedder')
 
 const artists = [
@@ -217,7 +217,9 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     fireEvent.click(busyButton)
     expect(buildStyleIndex).toHaveBeenCalledTimes(1)
     release()
-    expect(await screen.findByText(/photos compared — artist matches updated\./i)).toHaveAttribute('role', 'status')
+    const doneStatus = await screen.findByText(/photos compared — artist matches updated\./i)
+    expect(doneStatus).toHaveAttribute('role', 'status')
+    expect(doneStatus).toBe(status)
   })
 
   it('re-ranks when an indexed non-artist URL is pasted, and shows visible Linked indicator + aria-pressed', async () => {
@@ -273,5 +275,20 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     const liner = within(list).getAllByRole('listitem')[1]
     expect(liner).toHaveTextContent(/Liner/)
     expect(liner.querySelector('img')?.getAttribute('src') || '').toMatch(/line2\.jpg$/)
+  })
+
+  it('does not re-read the style index when editing a photo note', async () => {
+    for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
+    index.set('key:user/u1/dot-ref.jpg', [1, 0, 0])
+    renderBrief()
+    await waitFor(() => expect(suggestedNames()[0]).toMatch(/Dotty/))
+    const initialCalls = loadVectors.mock.calls.length
+
+    const noteInput = screen.getByPlaceholderText('What to borrow from this image…')
+    fireEvent.change(noteInput, { target: { value: 'Bold outline' } })
+    fireEvent.change(noteInput, { target: { value: 'Bold outline + dot shading' } })
+
+    expect(noteInput).toHaveValue('Bold outline + dot shading')
+    expect(loadVectors).toHaveBeenCalledTimes(initialCalls)
   })
 })

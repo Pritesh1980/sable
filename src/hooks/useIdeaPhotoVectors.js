@@ -37,6 +37,20 @@ export default function useIdeaPhotoVectors(artists, ideas) {
     return refs
   }, [ideas])
   const source = useMemo(() => [...artists, { id: IDEAS_ID, images: ideaPhotos }], [artists, ideaPhotos])
+  const sourceKey = useMemo(() => {
+    const ids = new Set()
+    for (const artist of artists) {
+      for (const image of artist.images || []) {
+        const id = refIdentity(image)
+        if (id) ids.add(id)
+      }
+    }
+    for (const image of ideaPhotos) {
+      const id = refIdentity(image)
+      if (id) ids.add(id)
+    }
+    return [...ids].sort().join('\n')
+  }, [artists, ideaPhotos])
   const latestSourceRef = useRef(source)
   const aliveRef = useRef(true)
   const loadEpochRef = useRef(0)
@@ -57,6 +71,7 @@ export default function useIdeaPhotoVectors(artists, ideas) {
   }, [])
 
   useEffect(() => {
+    if (!sourceKey) return undefined
     const refresh = () => {
       const epoch = ++loadEpochRef.current
       loadVectors(latestSourceRef.current)
@@ -72,7 +87,7 @@ export default function useIdeaPhotoVectors(artists, ideas) {
     return () => {
       indexListeners.delete(refresh)
     }
-  }, [source])
+  }, [sourceKey])
 
   // Checked against the artists' own photos: an Idea may reuse an artist's photo.
   const artistIndexed = vectors
