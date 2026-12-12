@@ -266,7 +266,7 @@ export function extractInstagramHandlesFromHtml(
   { sourceUrl = '', sourceLabel = '', origin = 'studio-web', studioName = '' } = {}
 ) {
   const seen = new Map()
-  const anchorRe = /<a\b[^>]*href=["'](https?:\/\/(?:www\.|m\.)?instagram\.com\/[^"'?#\s>]+[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi
+  const anchorRe = /<a\b[^>]*href=["'](https?:\/\/(?:www\.|m\.)?instagram\.com\/[^"'?#\s>]+(?:[?#][^"']*)?)["'][^>]*>([\s\S]*?)<\/a>/gi
   for (const match of String(html || '').matchAll(anchorRe)) {
     const handle = normalizeHandle(parseInstagramHandle(match[1]))
     if (!handle || BRAND_HANDLE_BLOCKLIST.has(handle)) continue
