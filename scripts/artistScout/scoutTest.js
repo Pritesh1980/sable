@@ -162,6 +162,34 @@ describe('Scout thumbnail manifest', () => {
     assert.equal(warnings.length, 1)
     assert.match(warnings[0], /duplicate|ambiguous/i)
   })
+
+  it('does not use a last-wins approval for repeated JSON member names', (t) => {
+    const { manifest } = thumbFixture(t)
+    const row = JSON.stringify({ ...thumbRow, credit: 'Artist: [Official] {Studio}' })
+    for (const duplicateKey of ['"fictional.ink"', '"fictional\\u002eink"']) {
+      writeFileSync(manifest, `{"fictional.ink":null,${duplicateKey}:${row}}`)
+      const { byHandle, warnings } = loadThumbnails(manifest, thumbPicks)
+      assert.equal(byHandle.size, 0)
+      assert.equal(warnings.length, 1)
+      assert.match(warnings[0], /@fictional\.ink:.*duplicate/i)
+    }
+    writeFileSync(manifest, `{"unselected.ink":null,"unselected.ink":null,"fictional.ink":${row}}`)
+    const { byHandle, warnings } = loadThumbnails(manifest, thumbPicks)
+    assert.equal(byHandle.get('fictional.ink').credit, 'Artist: [Official] {Studio}')
+    assert.deepEqual(warnings, [])
+  })
+
+  it('skips PNGs with corrupted chunk data even if the container length is intact', (t) => {
+    const { assets, manifest, put } = thumbFixture(t)
+    const corrupt = Buffer.from(png)
+    corrupt[corrupt.indexOf('IDAT') + 4] ^= 0xff
+    writeFileSync(path.join(assets, thumbRow.file), corrupt)
+    put({ 'fictional.ink': thumbRow })
+    const { byHandle, warnings } = loadThumbnails(manifest, thumbPicks)
+    assert.equal(byHandle.size, 0)
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0], /@fictional\.ink:.*PNG/i)
+  })
 })
 
 const noFetch = async () => { throw new Error('unexpected network call') }

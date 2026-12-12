@@ -3,6 +3,7 @@ import {
   closeSync, constants, fstatSync, openSync, readSync, realpathSync,
 } from 'node:fs'
 import path from 'node:path'
+import { crc32 } from 'node:zlib'
 import { normalizeHandle } from './profile.js'
 
 const MAX_IMAGE_BYTES = 64 * 1024
@@ -62,7 +63,9 @@ function readPngDimensions(bytes) {
     if (at === 8) {
       requireThumbnail(type === 'IHDR' && length === 13, bad)
       size = dimensions(bytes.readUInt32BE(at + 8), bytes.readUInt32BE(at + 12))
-    } else if (type === 'IHDR') {
+    }
+    requireThumbnail(crc32(bytes.subarray(at + 4, end - 4)) === bytes.readUInt32BE(end - 4), bad)
+    if (at !== 8 && type === 'IHDR') {
       throw new ThumbnailError(bad)
     } else if (type === 'IDAT') {
       sawImageData ||= length > 0
@@ -155,6 +158,21 @@ function readThumbnail(dir, row, ordinal) {
   }
 }
 
+// JSON.parse validates the document but collapses repeated property names.
+// Walk its tokens to preserve occurrences of top-level keys before matching.
+function* manifestKeys(json) {
+  let depth = 0
+  let stringToken
+  for (const [token] of json.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]:]/g)) {
+    if (token === '{' || token === '[') depth += 1
+    else if (token === '}' || token === ']') depth -= 1
+    else if (depth === 1) {
+      if (token === ':') yield JSON.parse(stringToken)
+      else stringToken = token
+    }
+  }
+}
+
 export function loadThumbnails(manifestPath, picks) {
   const byHandle = new Map()
   const warnings = []
@@ -162,10 +180,12 @@ export function loadThumbnails(manifestPath, picks) {
 
   let dir
   let manifest
+  let json
   try {
     dir = realpathSync(path.dirname(manifestPath))
     const file = path.join(dir, path.basename(manifestPath))
-    manifest = JSON.parse(readBoundedFile(file, MAX_MANIFEST_BYTES, 'manifest exceeds 256 KiB'))
+    json = readBoundedFile(file, MAX_MANIFEST_BYTES, 'manifest exceeds 256 KiB').toString('utf8')
+    manifest = JSON.parse(json)
     requireThumbnail(manifest && typeof manifest === 'object' && !Array.isArray(manifest),
       'manifest must be a JSON object keyed by Instagram handle')
   } catch (error) {
@@ -175,11 +195,11 @@ export function loadThumbnails(manifestPath, picks) {
 
   const rows = new Map()
   const duplicates = new Set()
-  for (const [key, row] of Object.entries(manifest)) {
+  for (const key of manifestKeys(json)) {
     const handle = normalizeHandle(key)
     if (!handle) continue
     if (rows.has(handle)) duplicates.add(handle)
-    rows.set(handle, row)
+    rows.set(handle, manifest[key])
   }
 
   picks.forEach(({ handle }, index) => {
