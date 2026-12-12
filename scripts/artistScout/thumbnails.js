@@ -163,7 +163,7 @@ function readThumbnail(dir, row, ordinal) {
 function* manifestKeys(json) {
   let depth = 0
   let stringToken
-  for (const [token] of json.matchAll(/"(?:[^"\\]|\\.)*"|[{}\[\]:]/g)) {
+  for (const [token] of json.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:]/g)) {
     if (token === '{' || token === '[') depth += 1
     else if (token === '}' || token === ']') depth -= 1
     else if (depth === 1) {
