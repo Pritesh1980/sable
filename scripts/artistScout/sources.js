@@ -1,7 +1,9 @@
 // Discovery sources for Sable Artist Scout:
 // 1) Open studio & UK convention rosters (local seeds + live studio/convention HTML)
 // 2) Gemini 3.5 Flash with Google Search grounding (`tools: [{ google_search: {} }]`)
-// Never scrapes Instagram directly; renders direct instagram.com profile links.
+// All outbound page fetches & citation checks enforce public HTTPS + manual redirect checks.
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
 import { STYLE_TAGS, parseInstagramHandle } from '../../src/data/artists.js'
 import { CONVENTIONS } from '../../src/data/conventions.js'
 import { SUGGESTED_ARTISTS } from '../../src/data/suggestions.js'
@@ -13,6 +15,7 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash'
 
 const VALID_TAGS = new Set(STYLE_TAGS)
 const REQUEST_USER_AGENT = 'SableArtistScout/0.1 (+https://github.com/Pritesh1980/sable)'
+const MAX_HTML_BYTES = 512 * 1024
 
 export const BRAND_HANDLE_BLOCKLIST = new Set([
   'noregretsuk',
@@ -50,6 +53,175 @@ const GENERIC_LINK_TEXT = new Set([
   'book now',
   'website',
 ])
+
+function isPublicIpv4(ip) {
+  const parts = ip.split('.').map(Number)
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false
+  const [a, b, c] = parts
+  if (a === 0) return false
+  if (a === 10) return false
+  if (a === 100 && b >= 64 && b <= 127) return false
+  if (a === 127) return false
+  if (a === 169 && b === 254) return false
+  if (a === 172 && b >= 16 && b <= 31) return false
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return false
+  if (a === 192 && b === 168) return false
+  if (a === 198 && (b === 18 || b === 19)) return false
+  if (a === 198 && b === 51 && c === 100) return false
+  if (a === 203 && b === 0 && c === 113) return false
+  if (a >= 224) return false
+  return true
+}
+
+function decodeMappedIpv4(rest) {
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(rest)) return rest
+  const hexParts = rest.split(':')
+  if (hexParts.length !== 2) return ''
+  const hi = Number.parseInt(hexParts[0], 16)
+  const lo = Number.parseInt(hexParts[1], 16)
+  if (!Number.isFinite(hi) || !Number.isFinite(lo)) return ''
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`
+}
+
+function isPublicIpv6(rawIp) {
+  const lower = rawIp.split('%')[0].toLowerCase()
+  if (lower === '::' || lower === '::1') return false
+  if (/^(0+:){7}0*[01]$/.test(lower)) return false
+  if (lower.startsWith('::ffff:')) {
+    const mapped = decodeMappedIpv4(lower.slice(7))
+    return mapped ? isPublicIpv4(mapped) : false
+  }
+  const firstHex = lower.split(':')[0] || '0'
+  const first = Number.parseInt(firstHex, 16)
+  if (Number.isFinite(first)) {
+    if (first >= 0xfc00 && first <= 0xfdff) return false // ULA fc00::/7
+    if (first >= 0xfe80 && first <= 0xfebf) return false // link-local fe80::/10
+    if (first >= 0xff00) return false // multicast ff00::/8
+    if (first === 0x0100 && lower.startsWith('100:')) return false // discard 100::/64
+  }
+  if (lower.startsWith('2001:db8:') || lower.startsWith('2001:0db8:')) return false
+  return true
+}
+
+export function isPublicIp(rawIp = '') {
+  const ip = String(rawIp || '').replace(/^\[|\]$/g, '').split('%')[0].trim()
+  const ver = isIP(ip)
+  if (ver === 4) return isPublicIpv4(ip)
+  if (ver === 6) return isPublicIpv6(ip)
+  return false
+}
+
+export async function assertPublicHttpsUrl(rawUrl, { lookupImpl = lookup } = {}) {
+  let parsed
+  try {
+    parsed = new URL(String(rawUrl || '').trim())
+  } catch {
+    throw new Error('Invalid URL')
+  }
+
+  if (parsed.protocol !== 'https:') throw new Error('Only HTTPS URLs are permitted')
+  if (parsed.username || parsed.password) throw new Error('URL credentials are not permitted')
+  if (parsed.port && parsed.port !== '443') throw new Error('Non-standard ports are not permitted')
+
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  if (!hostname) throw new Error('Missing hostname')
+  if (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal')
+  ) {
+    throw new Error(`Blocked internal host: ${hostname}`)
+  }
+  if (hostname === 'instagram.com' || hostname.endsWith('.instagram.com')) {
+    throw new Error('Instagram domains are not fetched directly')
+  }
+
+  if (isIP(hostname) !== 0) {
+    if (!isPublicIp(hostname)) throw new Error(`Blocked non-public IP: ${hostname}`)
+    return { url: parsed.href, hostname, ips: [hostname] }
+  }
+
+  const records = await lookupImpl(hostname, { all: true })
+  const list = Array.isArray(records) ? records : [records]
+  const ips = list.map((r) => r?.address).filter(Boolean)
+  if (ips.length === 0) throw new Error(`DNS lookup returned no addresses for ${hostname}`)
+  for (const ip of ips) {
+    if (!isPublicIp(ip)) throw new Error(`Blocked non-public resolved IP (${ip}) for ${hostname}`)
+  }
+  return { url: parsed.href, hostname, ips }
+}
+
+function readHeader(headers, name) {
+  if (!headers) return ''
+  if (typeof headers.get === 'function') return headers.get(name) || ''
+  const key = Object.keys(headers).find((k) => k.toLowerCase() === name.toLowerCase())
+  return key ? String(headers[key] || '') : ''
+}
+
+async function readCappedText(res, maxBytes = MAX_HTML_BYTES) {
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let total = 0
+    let out = ''
+    while (total < maxBytes) {
+      const { value, done } = await reader.read()
+      if (done) break
+      if (!value) continue
+      const remaining = maxBytes - total
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value
+      total += slice.byteLength
+      out += decoder.decode(slice, { stream: total < maxBytes })
+      if (total >= maxBytes) {
+        await reader.cancel().catch(() => {})
+        break
+      }
+    }
+    out += decoder.decode()
+    return out
+  }
+  const text = await res.text()
+  return String(text || '').slice(0, maxBytes)
+}
+
+export async function safeFetchText(
+  rawUrl,
+  {
+    fetchImpl = globalThis.fetch,
+    lookupImpl = lookup,
+    maxRedirects = 3,
+    maxBytes = MAX_HTML_BYTES,
+    timeoutMs = 7000,
+  } = {}
+) {
+  let currentUrl = String(rawUrl || '').trim()
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    await assertPublicHttpsUrl(currentUrl, { lookupImpl })
+    const res = await fetchImpl(currentUrl, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        'User-Agent': REQUEST_USER_AGENT,
+        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = readHeader(res.headers, 'location')
+      if (!location) throw new Error(`Redirect (${res.status}) missing Location header`)
+      if (hop === maxRedirects) throw new Error('Too many redirects')
+      currentUrl = new URL(location, currentUrl).href
+      continue
+    }
+
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const text = await readCappedText(res, maxBytes)
+    return { text, status: res.status, finalUrl: currentUrl }
+  }
+  throw new Error('Too many redirects')
+}
 
 export function parseBigLondonLineup(raw = BIG_LONDON_2026) {
   const rows = []
@@ -91,7 +263,7 @@ function cleanCandidateName(rawName = '', handle = '') {
 
 export function extractInstagramHandlesFromHtml(
   html = '',
-  { sourceUrl = '', sourceLabel = '', origin = 'studio-web', studioName = '', inferredTags = [] } = {}
+  { sourceUrl = '', sourceLabel = '', origin = 'studio-web', studioName = '' } = {}
 ) {
   const seen = new Map()
   const anchorRe = /<a\b[^>]*href=["'](https?:\/\/(?:www\.|m\.)?instagram\.com\/[^"'?#\s>]+[^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi
@@ -100,17 +272,18 @@ export function extractInstagramHandlesFromHtml(
     if (!handle || BRAND_HANDLE_BLOCKLIST.has(handle)) continue
     const name = cleanCandidateName(match[2], handle)
     const existing = seen.get(handle)
-    if (!existing || (!existing.name && name)) {
+    if (!existing || (existing.name === handle && name)) {
       seen.set(handle, {
         handle,
         name: name || handle,
         location: studioName,
-        tags: inferredTags,
+        tags: [],
         why: studioName ? `Listed on ${studioName} site` : `Found on ${sourceLabel || sourceUrl}`,
         origin,
         sourceUrl,
         sourceLabel: sourceLabel || sourceUrl,
         grounded: false,
+        verifiedHandle: true,
       })
     }
   }
@@ -124,12 +297,13 @@ export function extractInstagramHandlesFromHtml(
       handle,
       name: handle,
       location: studioName,
-      tags: inferredTags,
+      tags: [],
       why: studioName ? `Listed on ${studioName} site` : `Found on ${sourceLabel || sourceUrl}`,
       origin,
       sourceUrl,
       sourceLabel: sourceLabel || sourceUrl,
       grounded: false,
+      verifiedHandle: true,
     })
   }
   return [...seen.values()]
@@ -149,7 +323,7 @@ function findArtistSubpageUrls(html = '', baseUrl = '') {
     if (!/(artist|team|resident|lineup|line-up|exhibitor)/i.test(rawHref)) continue
     try {
       const target = new URL(rawHref, base)
-      if (target.origin !== base.origin) continue
+      if (target.origin !== base.origin || target.protocol !== 'https:') continue
       if (target.href !== base.href && !urls.includes(target.href)) {
         urls.push(target.href)
       }
@@ -175,47 +349,34 @@ function buildLiveTargets(profile) {
   const seenUrls = new Set()
 
   for (const studio of profile.matchedStudios || []) {
-    if (!studio.url || seenUrls.has(studio.url)) continue
+    if (!studio.url || !studio.url.startsWith('https://') || seenUrls.has(studio.url)) continue
     seenUrls.add(studio.url)
-    const studioArtists = (profile.topArtists || []).filter((a) => a.studio === studio.id)
-    const inferredTags = [...new Set(studioArtists.flatMap((a) => a.tags || []))]
     targets.push({
       url: studio.url,
       sourceLabel: `${studio.name} roster`,
-      origin: 'studio-web',
+      origin: 'studio-mate',
       studioName: studio.city ? `${studio.name} (${studio.city})` : studio.name,
-      inferredTags,
       followSubpages: true,
     })
   }
 
   for (const show of CONVENTIONS) {
-    if (!show.url || seenUrls.has(show.url)) continue
+    if (!show.url || !show.url.startsWith('https://') || seenUrls.has(show.url)) continue
     seenUrls.add(show.url)
     targets.push({
       url: show.url,
       sourceLabel: show.name,
       origin: 'convention-web',
       studioName: `${show.name} (${show.location})`,
-      inferredTags: [],
       followSubpages: true,
     })
   }
   return targets
 }
 
-async function fetchHtmlPage(url, fetchImpl) {
-  const res = await fetchImpl(url, {
-    headers: { 'User-Agent': REQUEST_USER_AGENT, Accept: 'text/html,application/xhtml+xml' },
-    signal: AbortSignal.timeout(7000),
-  })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.text()
-}
-
 export async function fetchRosterCandidates(
   profile,
-  { fetchImpl = globalThis.fetch, allowWeb = true, maxWebPages = 6 } = {}
+  { fetchImpl = globalThis.fetch, lookupImpl = lookup, allowWeb = true, maxWebPages = 6 } = {}
 ) {
   const candidates = []
   const diagnostics = { checkedUrls: [], errors: [], counts: { curated: 0, bigLondon: 0, web: 0 } }
@@ -235,6 +396,7 @@ export async function fetchRosterCandidates(
       sourceUrl: '',
       sourceLabel: 'Sable curated pool',
       grounded: false,
+      verifiedHandle: true,
     })
     diagnostics.counts.curated += 1
   }
@@ -262,6 +424,7 @@ export async function fetchRosterCandidates(
       sourceUrl: 'https://www.biglondontattooshow.com/tattoo-artists/artist-list',
       sourceLabel: 'Big London Tattoo Show line-up',
       grounded: false,
+      verifiedHandle: true,
     })
     diagnostics.counts.bigLondon += 1
   }
@@ -282,8 +445,8 @@ export async function fetchRosterCandidates(
     diagnostics.checkedUrls.push(target.url)
 
     try {
-      const html = await fetchHtmlPage(target.url, fetchImpl)
-      const found = extractInstagramHandlesFromHtml(html, target)
+      const { text: html, finalUrl } = await safeFetchText(target.url, { fetchImpl, lookupImpl })
+      const found = extractInstagramHandlesFromHtml(html, { ...target, sourceUrl: finalUrl })
       for (const c of found) {
         if (!excluded.has(c.handle)) {
           candidates.push(c)
@@ -291,10 +454,9 @@ export async function fetchRosterCandidates(
         }
       }
       if (target.followSubpages) {
-        for (const subUrl of findArtistSubpageUrls(html, target.url)) {
-          if (!visited.has(subUrl)) {
-            queue.push({ ...target, url: subUrl, followSubpages: false })
-          }
+        const subUrls = findArtistSubpageUrls(html, finalUrl).filter((u) => !visited.has(u))
+        for (const subUrl of subUrls.slice(0, 1).reverse()) {
+          queue.unshift({ ...target, url: subUrl, followSubpages: false })
         }
       }
     } catch (error) {
@@ -336,6 +498,22 @@ export function buildGroundedPrompt(profile, { count = 8 } = {}) {
   ].filter(Boolean).join('\n\n')
 }
 
+function matchGroundingChunk(groundingUrls, sourceUrl, name, handle) {
+  if (!groundingUrls.length) return null
+  if (sourceUrl) {
+    const exact = groundingUrls.find((u) => u.uri === sourceUrl)
+    if (exact) return exact
+  }
+  const nameLower = String(name || '').toLowerCase()
+  const handleLower = String(handle || '').toLowerCase()
+  return groundingUrls.find((u) => {
+    const title = String(u.title || '').toLowerCase()
+    const uri = String(u.uri || '').toLowerCase()
+    if (handleLower && (title.includes(handleLower) || uri.includes(handleLower))) return true
+    return nameLower.length >= 4 && title.includes(nameLower)
+  }) || null
+}
+
 function parseGroundedLines(text, profile, groundingUrls) {
   const out = []
   const seen = new Set()
@@ -357,8 +535,9 @@ function parseGroundedLines(text, profile, groundingUrls) {
       .filter((t) => VALID_TAGS.has(t))
     const why = parts[4]
     let sourceUrl = (parts[5] || '').trim()
-    if (!/^https?:\/\//i.test(sourceUrl)) {
-      sourceUrl = groundingUrls.find((u) => u.title?.toLowerCase().includes(name.toLowerCase()))?.uri || ''
+    const matchedChunk = matchGroundingChunk(groundingUrls, sourceUrl, name, handle)
+    if (!/^https:\/\//i.test(sourceUrl)) {
+      sourceUrl = matchedChunk && /^https:\/\//i.test(matchedChunk.uri) ? matchedChunk.uri : ''
     }
     if (!name || tags.length === 0) continue
     seen.add(handle)
@@ -371,7 +550,8 @@ function parseGroundedLines(text, profile, groundingUrls) {
       origin: 'gemini-grounded',
       sourceUrl,
       sourceLabel: 'Gemini + Google Search',
-      grounded: groundingUrls.length > 0,
+      grounded: Boolean(matchedChunk),
+      verifiedHandle: false,
     })
   }
   return out
@@ -414,42 +594,65 @@ export async function fetchGeminiGroundedCandidates(
   return { candidates, groundingUrls, skipped: false, reason: '' }
 }
 
-export async function verifySourceUrl(url, { fetchImpl = globalThis.fetch } = {}) {
-  if (!url || !/^https?:\/\//i.test(url)) return { ok: false, status: 0, skipped: true }
+function escapeRegExp(str = '') {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export function htmlMentionsHandle(html = '', handle = '') {
+  const clean = normalizeHandle(handle)
+  if (!clean || !html) return false
+  const escaped = escapeRegExp(clean)
+  const igUrlRe = new RegExp(`instagram\\.com/${escaped}(?:[/?#"'\`\\s<&]|$)`, 'i')
+  if (igUrlRe.test(html)) return true
+  const atMentionRe = new RegExp(`(?:^|[^a-z0-9._])@${escaped}(?![a-z0-9._])`, 'i')
+  return atMentionRe.test(html)
+}
+
+export async function verifySourcePage(
+  url,
+  handle,
+  { fetchImpl = globalThis.fetch, lookupImpl = lookup } = {}
+) {
+  if (!url) return { ok: false, handleConfirmed: false, status: 0, finalUrl: '', skipped: true }
   try {
-    const parsed = new URL(url)
-    if (parsed.hostname.endsWith('instagram.com')) return { ok: false, status: 0, skipped: true }
+    await assertPublicHttpsUrl(url, { lookupImpl })
   } catch {
-    return { ok: false, status: 0, skipped: true }
+    return { ok: false, handleConfirmed: false, status: 0, finalUrl: url, skipped: true }
   }
 
   try {
-    let res = await fetchImpl(url, {
-      method: 'HEAD',
-      headers: { 'User-Agent': REQUEST_USER_AGENT },
-      signal: AbortSignal.timeout(6000),
-    })
-    if (res.status === 405 || res.status === 403 || res.status === 501) {
-      res = await fetchImpl(url, {
-        method: 'GET',
-        headers: { 'User-Agent': REQUEST_USER_AGENT },
-        signal: AbortSignal.timeout(6000),
-      })
-    }
-    return { ok: res.status >= 200 && res.status < 400, status: res.status, skipped: false }
+    const { text, status, finalUrl } = await safeFetchText(url, { fetchImpl, lookupImpl, timeoutMs: 6000 })
+    const handleConfirmed = htmlMentionsHandle(text, handle)
+    return { ok: true, handleConfirmed, status, finalUrl, skipped: false }
   } catch {
-    return { ok: false, status: 0, skipped: false }
+    return { ok: false, handleConfirmed: false, status: 0, finalUrl: url, skipped: false }
   }
 }
 
-function originBonus(origins) {
+function sourceDomainKey(raw) {
+  const url = String(raw?.sourceUrl || '').trim()
+  if (url) {
+    try {
+      const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase()
+      if (host) return host
+    } catch {
+      // Fall back to origin key below if sourceUrl isn't a valid URL.
+    }
+  }
+  return raw?.origin || 'unknown'
+}
+
+function originBonus(entry) {
+  const origins = entry.origins || []
   let bonus = 0
   if (origins.includes('studio-mate')) bonus += 6
-  if (origins.includes('gemini-grounded')) bonus += 5
+  if (origins.includes('gemini-grounded') && entry.verifiedHandle) bonus += 5
   if (origins.includes('studio-web') || origins.includes('convention-web')) bonus += 3
   if (origins.includes('convention-pick')) bonus += 4
   if (origins.includes('curated')) bonus += 2
-  if (origins.length >= 2) bonus += 8
+  if (entry.sourceDomains.size >= 2 && (entry.verifiedHandle || origins.some((o) => o !== 'gemini-grounded'))) {
+    bonus += 8
+  }
   return bonus
 }
 
@@ -471,12 +674,12 @@ function scoreMergedEntry(entry, profile) {
   const tagScore = entry.tags.reduce((sum, tag) => sum + (tagMap.get(tag) || 0), 0)
   const { matchedIdea, ideaOverlap } = findBestIdeaMatch(entry.tags, profile?.activeIdeas)
   const tierBonus = entry.pickTier === 'priority' ? 2 : 0
-  const groundedBonus = entry.grounded ? 2 : 0
-  const score = tagScore * 2 + ideaOverlap * 3 + originBonus(entry.origins) + tierBonus + groundedBonus
+  const groundedBonus = entry.grounded && entry.verifiedHandle ? 2 : 0
+  const score = tagScore * 2 + ideaOverlap * 3 + originBonus(entry) + tierBonus + groundedBonus
 
   let verificationBonus = 0
   if (entry.verifiedSource === true) verificationBonus = 2
-  else if (entry.verifiedSource === false) verificationBonus = -3
+  else if (entry.verifiedSource === false && entry.origins.includes('gemini-grounded')) verificationBonus = -3
 
   return {
     ...entry,
@@ -488,7 +691,7 @@ function scoreMergedEntry(entry, profile) {
 function pickDiverseSelection(scored, count) {
   if (count < 2 || scored.length <= count) return scored.slice(0, count)
 
-  const grounded = scored.filter((item) => item.origins.includes('gemini-grounded'))
+  const grounded = scored.filter((item) => item.origins.includes('gemini-grounded') && item.verifiedHandle)
   const roster = scored.filter((item) =>
     item.origins.some((o) => o === 'studio-mate' || o === 'convention-pick' || o === 'studio-web' || o === 'convention-web')
   )
@@ -509,7 +712,7 @@ function pickDiverseSelection(scored, count) {
 export async function mergeAndRankCandidates(
   candidates = [],
   profile = {},
-  { count = 5, verifyUrls = false, fetchImpl = globalThis.fetch } = {}
+  { count = 5, verifyUrls = false, fetchImpl = globalThis.fetch, lookupImpl = lookup } = {}
 ) {
   const excluded = profile?.excludedHandles || new Set()
   const merged = new Map()
@@ -519,6 +722,8 @@ export async function mergeAndRankCandidates(
     if (!handle || BRAND_HANDLE_BLOCKLIST.has(handle) || excluded.has(handle)) continue
     const prev = merged.get(handle)
     const tags = (raw.tags || []).filter((t) => VALID_TAGS.has(t))
+    const domain = sourceDomainKey(raw)
+
     if (!prev) {
       merged.set(handle, {
         handle,
@@ -527,10 +732,12 @@ export async function mergeAndRankCandidates(
         tags: [...new Set(tags)],
         reasons: raw.why ? [raw.why] : [],
         origins: raw.origin ? [raw.origin] : [],
+        sourceDomains: new Set(domain ? [domain] : []),
         sourceUrl: raw.sourceUrl || '',
         sourceLabel: raw.sourceLabel || '',
         pickTier: raw.pickTier || '',
         grounded: Boolean(raw.grounded),
+        verifiedHandle: Boolean(raw.verifiedHandle),
         verifiedSource: null,
       })
       continue
@@ -541,10 +748,15 @@ export async function mergeAndRankCandidates(
     prev.tags = [...new Set([...prev.tags, ...tags])]
     if (raw.why && !prev.reasons.includes(raw.why)) prev.reasons.push(raw.why)
     if (raw.origin && !prev.origins.includes(raw.origin)) prev.origins.push(raw.origin)
-    if (!prev.sourceUrl && raw.sourceUrl) {
+    if (domain) prev.sourceDomains.add(domain)
+
+    // Prefer an authoritative roster/confirmed source URL over an unverified Gemini URL.
+    const preferIncomingUrl = Boolean(raw.sourceUrl) && (!prev.sourceUrl || (raw.verifiedHandle && !prev.verifiedHandle))
+    if (preferIncomingUrl) {
       prev.sourceUrl = raw.sourceUrl
       prev.sourceLabel = raw.sourceLabel || prev.sourceLabel
     }
+    if (raw.verifiedHandle) prev.verifiedHandle = true
     if (raw.pickTier === 'priority') prev.pickTier = 'priority'
     if (raw.grounded) prev.grounded = true
   }
@@ -557,9 +769,15 @@ export async function mergeAndRankCandidates(
     const shortlist = ranked.slice(0, Math.max(count * 2, 10))
     await Promise.all(
       shortlist.map(async (entry) => {
-        if (!entry.sourceUrl) return
-        const check = await verifySourceUrl(entry.sourceUrl, { fetchImpl })
-        if (!check.skipped) entry.verifiedSource = check.ok
+        if (!entry.sourceUrl || entry.verifiedHandle) return
+        const check = await verifySourcePage(entry.sourceUrl, entry.handle, { fetchImpl, lookupImpl })
+        if (!check.skipped) {
+          entry.verifiedSource = check.ok && check.handleConfirmed
+          if (check.handleConfirmed) {
+            entry.verifiedHandle = true
+            entry.sourceUrl = check.finalUrl || entry.sourceUrl
+          }
+        }
       })
     )
     ranked = ranked

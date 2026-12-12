@@ -20,7 +20,8 @@
     "audit:targets": "node scripts/auditTouchTargets.mjs",
     "agents:status": "node scripts/agentsStatus.js",
     "deploy:aws": "node scripts/deployAws.mjs",
-    "scout": "node scripts/artistScout/run.js"
+    "scout": "node scripts/artistScout/run.js",
+    "test:scout": "node --test scripts/artistScout/scoutTest.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

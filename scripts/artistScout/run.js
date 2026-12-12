@@ -21,6 +21,7 @@ import { sendViaResend } from './send.js'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_OUT_DIR = path.join(HERE, 'out')
 const DEFAULT_HISTORY_PATH = path.join(HERE, 'history.json')
+const DEFAULT_PREVIEW_APP_URL = 'https://pritesh1980.github.io/sable'
 
 const HELP_TEXT = `
 Sable Artist Scout (prototype)
@@ -33,7 +34,7 @@ Options:
   --count <n>         Number of picks to include (default: 5)
   --out <dir>         Directory for .md and .html previews
   --history <path>    Path to sent/dismissed JSON history
-  --app-url <url>     Base Sable app URL for "Add in Sable" links
+  --app-url <url>     Sable app URL for Quick Add links (required with --send)
   --model <id>        Gemini model ID (default: ${DEFAULT_GEMINI_MODEL})
   --offline           Skip all network calls (local seeds only)
   --no-web            Skip live studio/convention HTML fetches
@@ -41,28 +42,28 @@ Options:
   --ignore-history    Ignore previously sent handles when building previews
   --record            Save selected handles to history even without --send
   --dismiss <handles> Comma-separated handles to exclude in future runs, then exit
-  --send              Send the digest via Resend (requires RESEND_API_KEY)
+  --send              Send the digest via Resend (requires RESEND_API_KEY and --app-url)
   --to <email>        Recipient email (or SCOUT_EMAIL_TO)
   --from <email>      Sender email (or SCOUT_EMAIL_FROM)
   --help              Show this help text
 `.trim()
 
-export function parseArgs(argv = []) {
+export function parseArgs(argv = [], env = process.env) {
   const opts = {
     backup: '',
     count: 5,
     out: DEFAULT_OUT_DIR,
     history: DEFAULT_HISTORY_PATH,
-    appUrl: 'https://pritesh1980.github.io/sable',
-    model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
+    appUrl: env.SCOUT_APP_URL || '',
+    model: env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
     offline: false,
     noWeb: false,
     noGemini: false,
     ignoreHistory: false,
     record: false,
     send: false,
-    to: process.env.SCOUT_EMAIL_TO || '',
-    from: process.env.SCOUT_EMAIL_FROM || 'Sable Scout <onboarding@resend.dev>',
+    to: env.SCOUT_EMAIL_TO || '',
+    from: env.SCOUT_EMAIL_FROM || 'Sable Scout <onboarding@resend.dev>',
     dismiss: '',
     help: false,
   }
@@ -90,8 +91,12 @@ export function parseArgs(argv = []) {
   return opts
 }
 
-export async function runScout(argv = process.argv.slice(2), env = process.env) {
-  const opts = parseArgs(argv)
+export async function runScout(
+  argv = process.argv.slice(2),
+  env = process.env,
+  { fetchImpl = globalThis.fetch, lookupImpl } = {}
+) {
+  const opts = parseArgs(argv, env)
   if (opts.help) {
     console.log(HELP_TEXT)
     return { help: true }
@@ -102,6 +107,10 @@ export async function runScout(argv = process.argv.slice(2), env = process.env) 
     const { added } = recordDismissals(opts.history, handles)
     console.log(`Dismissed ${added.length} handle(s): ${added.join(', ') || '(already dismissed)'}`)
     return { dismissed: added }
+  }
+
+  if (opts.send && !opts.appUrl) {
+    throw new Error('--app-url or SCOUT_APP_URL is required when --send is passed (refusing to link real emails to the public demo).')
   }
 
   const input = loadInput({ backupPath: opts.backup })
@@ -116,11 +125,12 @@ export async function runScout(argv = process.argv.slice(2), env = process.env) 
 
   const allowWeb = !opts.offline && !opts.noWeb
   const allowGemini = !opts.offline && !opts.noGemini
-  const roster = await fetchRosterCandidates(profile, { allowWeb })
+  const roster = await fetchRosterCandidates(profile, { allowWeb, fetchImpl, lookupImpl })
   const gemini = allowGemini
     ? await fetchGeminiGroundedCandidates(profile, {
         apiKey: env.GEMINI_API_KEY || '',
         model: opts.model,
+        fetchImpl,
         count: Math.max(opts.count + 3, 8),
       }).catch((err) => ({
         candidates: [],
@@ -133,14 +143,14 @@ export async function runScout(argv = process.argv.slice(2), env = process.env) 
   const picks = await mergeAndRankCandidates(
     [...gemini.candidates, ...roster.candidates],
     profile,
-    { count: opts.count, verifyUrls: allowWeb }
+    { count: opts.count, verifyUrls: allowWeb, fetchImpl, lookupImpl }
   )
 
   const generatedAt = new Date().toISOString()
   const meta = {
     generatedAt,
     sourceLabel: input.sourceLabel,
-    appUrl: opts.appUrl,
+    appUrl: opts.appUrl || DEFAULT_PREVIEW_APP_URL,
   }
   const md = renderMarkdownDigest({ picks, profile, meta })
   const html = renderHtmlDigest({ picks, profile, meta })
@@ -162,6 +172,7 @@ export async function runScout(argv = process.argv.slice(2), env = process.env) 
       subject,
       html,
       text: md,
+      fetchImpl,
     })
   }
 

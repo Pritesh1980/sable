@@ -9,6 +9,24 @@ export function escapeHtml(value = '') {
     .replace(/'/g, '&#39;')
 }
 
+function stripControlChars(str = '') {
+  let out = ''
+  for (const ch of String(str ?? '')) {
+    const code = ch.codePointAt(0) ?? 0
+    out += (code < 0x20 || code === 0x7f) ? ' ' : ch
+  }
+  return out
+}
+
+export function sanitizeMarkdownText(value = '') {
+  return stripControlChars(value)
+    .replace(/\s+/g, ' ')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/([\\[\]!])/g, '\\$1')
+    .trim()
+}
+
 export function safeHttpUrl(url = '') {
   const trimmed = String(url || '').trim()
   if (!trimmed) return ''
@@ -23,9 +41,9 @@ export function safeHttpUrl(url = '') {
 
 function verificationBadgeText(pick) {
   if (pick.origins?.includes('gemini-grounded')) {
-    return pick.verifiedSource === true
-      ? 'Search-grounded · source reachable'
-      : 'Search-grounded · verify IG handle'
+    return pick.verifiedHandle === true
+      ? 'Search-grounded · handle confirmed on source'
+      : 'AI suggestion — verify IG handle'
   }
   if (pick.origins?.includes('studio-mate')) return 'Studio-mate roster match'
   if (pick.origins?.includes('studio-web')) return 'Studio roster'
@@ -33,21 +51,23 @@ function verificationBadgeText(pick) {
   return 'Sable curated pool'
 }
 
-export function sableAddUrl(appUrl = 'https://pritesh1980.github.io/sable', handle = '') {
+export function sableAddUrl(appUrl = 'https://pritesh1980.github.io/sable') {
   const base = safeHttpUrl(appUrl) || 'https://pritesh1980.github.io/sable'
   const trimmed = base.replace(/\/+$/, '')
-  const encoded = encodeURIComponent(handle)
-  return `${trimmed}/gallery?add=1&handle=${encoded}`
+  return `${trimmed}/gallery?add=1`
 }
 
 export function renderMarkdownDigest({ picks = [], profile = {}, meta = {} } = {}) {
-  const generatedDate = String(meta.generatedAt || new Date().toISOString()).slice(0, 10)
-  const topStyles = (profile.tagWeights || []).slice(0, 3).map((t) => t.tag).join(', ') || 'mixed styles'
+  const generatedDate = sanitizeMarkdownText(String(meta.generatedAt || new Date().toISOString()).slice(0, 10))
+  const topStyles = sanitizeMarkdownText(
+    (profile.tagWeights || []).slice(0, 3).map((t) => t.tag).join(', ') || 'mixed styles'
+  )
+  const sourceLabel = sanitizeMarkdownText(meta.sourceLabel || 'Sable library')
   const lines = [
     `# Sable Weekly Scout — ${generatedDate}`,
     ``,
     `Have a look at these artists that fit your library (${topStyles}).`,
-    `Profile source: ${meta.sourceLabel || 'Sable library'} · Excluded handles: ${profile.excludedHandles?.size || 0}`,
+    `Profile source: ${sourceLabel} · Excluded handles: ${profile.excludedHandles?.size || 0}`,
     ``,
   ]
 
@@ -57,18 +77,21 @@ export function renderMarkdownDigest({ picks = [], profile = {}, meta = {} } = {
   }
 
   picks.forEach((pick, index) => {
-    const displayName = pick.name && pick.name !== pick.handle ? `${pick.name} (@${pick.handle})` : `@${pick.handle}`
-    const badge = verificationBadgeText(pick)
+    const handleText = sanitizeMarkdownText(pick.handle)
+    const displayName = pick.name && pick.name !== pick.handle
+      ? `${sanitizeMarkdownText(pick.name)} (@${handleText})`
+      : `@${handleText}`
+    const badge = sanitizeMarkdownText(verificationBadgeText(pick))
     lines.push(`## ${index + 1}. ${displayName}`)
-    if (pick.location) lines.push(`- **Where:** ${pick.location}`)
-    if (pick.tags?.length) lines.push(`- **Styles:** ${pick.tags.join(', ')}`)
-    lines.push(`- **Why you might like them:** ${pick.why}`)
-    if (pick.matchedIdeaTitle) lines.push(`- **Matches idea:** ${pick.matchedIdeaTitle}`)
+    if (pick.location) lines.push(`- **Where:** ${sanitizeMarkdownText(pick.location)}`)
+    if (pick.tags?.length) lines.push(`- **Styles:** ${sanitizeMarkdownText(pick.tags.join(', '))}`)
+    lines.push(`- **Why you might like them:** ${sanitizeMarkdownText(pick.why)}`)
+    if (pick.matchedIdeaTitle) lines.push(`- **Matches idea:** ${sanitizeMarkdownText(pick.matchedIdeaTitle)}`)
     lines.push(`- **Source check:** ${badge}`)
     lines.push(`- **Instagram:** ${safeHttpUrl(pick.instagramUrl)}`)
     const srcUrl = safeHttpUrl(pick.sourceUrl)
     if (srcUrl) lines.push(`- **Source page:** ${srcUrl}`)
-    lines.push(`- **Add in Sable:** ${sableAddUrl(meta.appUrl, pick.handle)}`)
+    lines.push(`- **Open Quick Add in Sable:** ${sableAddUrl(meta.appUrl)}`)
     lines.push('')
   })
 
@@ -84,7 +107,7 @@ function renderCardHtml(pick, index, appUrl) {
   const badge = verificationBadgeText(pick)
   const igUrl = safeHttpUrl(pick.instagramUrl)
   const srcUrl = safeHttpUrl(pick.sourceUrl)
-  const addUrl = safeHttpUrl(sableAddUrl(appUrl, pick.handle))
+  const addUrl = safeHttpUrl(sableAddUrl(appUrl))
   const tagsLine = (pick.tags || []).map((t) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 8px;border:1px solid #35302B;border-radius:2px;font-family:monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#C8A97E;">${escapeHtml(t)}</span>`).join('')
 
   return `
@@ -110,7 +133,7 @@ function renderCardHtml(pick, index, appUrl) {
             <table role="presentation" cellspacing="0" cellpadding="0">
               <tr>
                 ${igUrl ? `<td style="padding:0 10px 8px 0;"><a href="${escapeHtml(igUrl)}" style="display:inline-block;padding:10px 14px;background-color:#C8A97E;color:#0A0A0A;text-decoration:none;font-family:monospace;font-size:12px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;border-radius:2px;">View Instagram</a></td>` : ''}
-                ${addUrl ? `<td style="padding:0 10px 8px 0;"><a href="${escapeHtml(addUrl)}" style="display:inline-block;padding:10px 14px;border:1px solid #C8A97E;color:#E8E4DF;text-decoration:none;font-family:monospace;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;border-radius:2px;">Add in Sable</a></td>` : ''}
+                ${addUrl ? `<td style="padding:0 10px 8px 0;"><a href="${escapeHtml(addUrl)}" style="display:inline-block;padding:10px 14px;border:1px solid #C8A97E;color:#E8E4DF;text-decoration:none;font-family:monospace;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;border-radius:2px;">Open Quick Add</a></td>` : ''}
                 ${srcUrl ? `<td style="padding:0 0 8px 0;"><a href="${escapeHtml(srcUrl)}" style="display:inline-block;padding:10px 12px;border:1px solid #2F2F2F;color:#9B958E;text-decoration:none;font-family:monospace;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;border-radius:2px;">Source</a></td>` : ''}
               </tr>
             </table>
