@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -27,6 +27,145 @@ import { sendViaResend } from './send.js'
 import { runScout } from './run.js'
 
 const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }]
+
+// Real 4×2 images of a synthetic solid rectangle; tests need no image dependencies.
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEElEQVQImWNoCHCAIwZkDgBwmgiBTu9ZGAAAAABJRU5ErkJggg==', 'base64')
+const jpeg = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wAALCAACAAQBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AHv/Z', 'base64')
+const progressiveJpeg = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/wgALCAACAAQBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABf/aAAgBAQAAAAEf/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABBQJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAGPwJ//8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPyF//9oACAEBAAAAEH//xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAE/EH//2Q==', 'base64')
+const thumbRow = {
+  file: 'private-crop.png',
+  credit: 'Fictional Ink',
+  sourceUrl: 'https://example.com/portfolio',
+  permission: 'private approval note',
+}
+const thumbPicks = [{ handle: 'fictional.ink' }]
+
+function scoutTemp(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sable-scout-thumb-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+
+function thumbFixture(t) {
+  const dir = scoutTemp(t)
+  const assets = path.join(dir, 'thumbs')
+  mkdirSync(assets)
+  const manifest = path.join(assets, 'private-manifest.json')
+  const put = (rows) => writeFileSync(manifest, JSON.stringify(rows))
+  writeFileSync(path.join(assets, thumbRow.file), png)
+  return { dir, assets, manifest, put }
+}
+
+describe('Scout thumbnail manifest', () => {
+  it('loads PNG, baseline JPEG and progressive JPEG only for selected canonical handles', async (t) => {
+    const { loadThumbnails } = await import('./thumbnails.js')
+    const { assets, manifest, put } = thumbFixture(t)
+    for (const [file, bytes, mimeType, extension] of [
+      ['private-crop.png', png, 'image/png', 'png'],
+      ['baseline.JPG', jpeg, 'image/jpeg', 'jpg'],
+      ['progressive.jpeg', progressiveJpeg, 'image/jpeg', 'jpg'],
+    ]) {
+      writeFileSync(path.join(assets, file), bytes)
+      put({ '@Fictional.Ink': { ...thumbRow, file }, 'not.selected': null })
+      const { byHandle, warnings } = loadThumbnails(manifest, thumbPicks)
+      assert.equal(byHandle.size, 1)
+      assert.deepEqual(byHandle.get('fictional.ink'), {
+        cid: 'sable-scout-thumb-1', filename: `sable-scout-thumb-1.${extension}`,
+        mimeType, content: bytes.toString('base64'), width: 4, height: 2,
+        credit: 'Fictional Ink', sourceUrl: 'https://example.com/portfolio',
+      })
+      assert.deepEqual(warnings, [])
+    }
+  })
+
+  it('is quiet for absent opt-in or rows and warns once for an unusable manifest', async (t) => {
+    const { loadThumbnails } = await import('./thumbnails.js')
+    const { dir, manifest, put } = thumbFixture(t)
+    assert.deepEqual(loadThumbnails('', thumbPicks), { byHandle: new Map(), warnings: [] })
+    put({ 'not.selected': null })
+    assert.deepEqual(loadThumbnails(manifest, thumbPicks), { byHandle: new Map(), warnings: [] })
+    for (const data of [undefined, '{', 'null', '[]']) {
+      const file = data === undefined ? path.join(dir, 'missing-private.json') : manifest
+      if (data !== undefined) writeFileSync(file, data)
+      const { byHandle, warnings } = loadThumbnails(file, thumbPicks)
+      assert.equal(byHandle.size, 0)
+      assert.equal(warnings.length, 1)
+      assert.match(warnings[0], /manifest/i)
+      assert.ok(!warnings[0].includes(file))
+    }
+  })
+
+  it('skips unsafe paths and invalid image containers without exposing local paths', async (t) => {
+    const { loadThumbnails } = await import('./thumbnails.js')
+    const { dir, assets, manifest, put } = thumbFixture(t)
+    const sibling = path.join(dir, 'thumbs-other')
+    mkdirSync(sibling)
+    writeFileSync(path.join(sibling, 'outside.png'), png)
+    mkdirSync(path.join(assets, 'folder.png'))
+    symlinkSync(path.join(sibling, 'outside.png'), path.join(assets, 'escape.png'))
+
+    const zeroWidth = Buffer.from(png)
+    zeroWidth.writeUInt32BE(0, 16)
+    const tall = Buffer.from(png)
+    tall.writeUInt32BE(321, 20)
+    const wideJpeg = Buffer.from(progressiveJpeg)
+    const sof = wideJpeg.indexOf(Buffer.from([0xff, 0xc2]))
+    wideJpeg.writeUInt16BE(321, sof + 7)
+    const decoy = Buffer.from([0xff, 0xe1, 0, 15, 0xff, 0xc0, 0, 11, 8, 0, 2, 0, 4, 1, 1, 0x11, 0])
+    const oversizeProgressive = Buffer.concat([wideJpeg.subarray(0, 2), decoy, wideJpeg.subarray(2)])
+    for (const [file, reason, bytes] of [
+      [path.join(sibling, 'outside.png'), /relative|outside/i],
+      ['../thumbs-other/outside.png', /outside/i],
+      ['escape.png', /outside/i],
+      ['folder.png', /regular file/i],
+      ['missing.png', /read|missing/i],
+      ['corrupt.png', /PNG/i, Buffer.from('not an image')],
+      ['mismatch.jpg', /JPEG/i, png],
+      ['truncated.png', /PNG/i, png.subarray(0, 33)],
+      ['truncated.jpg', /JPEG/i, jpeg.subarray(0, -2)],
+      ['zero.png', /dimension/i, zeroWidth],
+      ['tall.png', /dimension/i, tall],
+      ['wide.jpg', /dimension/i, oversizeProgressive],
+      ['heavy.png', /64 KiB/i, Buffer.alloc(64 * 1024 + 1)],
+    ]) {
+      if (bytes) writeFileSync(path.join(assets, file), bytes)
+      put({ 'fictional.ink': { ...thumbRow, file } })
+      const { byHandle, warnings } = loadThumbnails(manifest, thumbPicks)
+      assert.equal(byHandle.size, 0, file)
+      assert.equal(warnings.length, 1, file)
+      assert.match(warnings[0], /@fictional\.ink/)
+      assert.match(warnings[0], reason)
+      assert.ok(!warnings[0].includes(path.basename(file)) && !warnings[0].includes(dir))
+    }
+  })
+
+  it('rejects incomplete or ambiguous approvals without reporting private values', async (t) => {
+    const { loadThumbnails } = await import('./thumbnails.js')
+    const { manifest, put } = thumbFixture(t)
+    for (const [patch, reason] of [
+      [{ credit: '   ' }, /credit/i],
+      [{ credit: 'Artist\u0000Name' }, /credit/i],
+      [{ credit: 'x'.repeat(121) }, /credit/i],
+      [{ permission: ' ' }, /permission/i],
+      [{ permission: undefined }, /permission/i],
+      [{ file: undefined }, /file/i],
+      [{ sourceUrl: 'http://example.com' }, /source/i],
+      [{ sourceUrl: 'https://user:private-password@example.com' }, /source/i],
+    ]) {
+      put({ 'fictional.ink': { ...thumbRow, ...patch } })
+      const { byHandle, warnings } = loadThumbnails(manifest, thumbPicks)
+      assert.equal(byHandle.size, 0)
+      assert.equal(warnings.length, 1)
+      assert.match(warnings[0], reason)
+      assert.doesNotMatch(warnings[0], /private approval note|private-password|private-crop/)
+    }
+    put({ 'fictional.ink': thumbRow, '@Fictional.Ink': thumbRow })
+    const { byHandle, warnings } = loadThumbnails(manifest, thumbPicks)
+    assert.equal(byHandle.size, 0)
+    assert.equal(warnings.length, 1)
+    assert.match(warnings[0], /duplicate|ambiguous/i)
+  })
+})
 
 describe('profile loader & taste profile', () => {
   it('loads Sable v2 backup, ignores large image blobs, and preserves ideas/dismissed', () => {
