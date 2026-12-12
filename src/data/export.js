@@ -136,6 +136,18 @@ async function mapBackupImages(data, map) {
   }
   const artists = await withImages(data.artists, 'artists')
   const ideas = await withImages(data.ideas, 'ideas')
+  // A board's photos hold the same refs as favourites. Rows with no photos are
+  // left exactly as they were.
+  const boards = []
+  for (const board of data.boards || []) {
+    if (!Array.isArray(board?.photos)) { boards.push(board); continue }
+    const photos = []
+    for (const photo of board.photos) {
+      const next = photo?.image == null ? photo : await map(photo.image, { scope: 'boards', id: board.id })
+      if (next !== null) photos.push(photo?.image == null ? photo : { ...photo, image: next })
+    }
+    boards.push({ ...board, photos })
+  }
   // Favourites go last: on restore they reuse the key the artist or saved copy
   // of the same photo was staged under.
   const favourites = []
@@ -143,7 +155,7 @@ async function mapBackupImages(data, map) {
     const next = row?.image == null ? row : await map(row.image, { scope: 'favourites', id: row.id })
     if (next !== null) favourites.push(row?.image == null ? row : { ...row, image: next })
   }
-  return { ...data, artists, ideas, concepts, saved, favourites }
+  return { ...data, artists, ideas, boards, concepts, saved, favourites }
 }
 
 // The self-contained export (v2): embeds each blob-backed photo as a data url.
@@ -191,7 +203,7 @@ function storedRef(image, scope, key) {
   if (!key) return image
   if (scope === 'ideas') return normalizeReferenceImages([{ ...(typeof image === 'object' ? image : {}), key }])[0]
   if (scope === 'concepts') return key
-  if (scope === 'saved' || scope === 'favourites') return { key }
+  if (scope === 'saved' || scope === 'favourites' || scope === 'boards') return { key }
   return image
 }
 
@@ -205,7 +217,7 @@ export async function restoreBackupImages(data, { userId } = {}) {
   // Photos of artists and saved photos share a key for identical bytes, and a
   // favourite reuses it, so a heart still matches its photo. Ideas and concepts
   // keep their own scope (concept keys must live under /concepts/).
-  const photoScopes = new Set(['artists', 'saved', 'favourites'])
+  const photoScopes = new Set(['artists', 'saved', 'favourites', 'boards'])
   const stagedByUrl = new Map()
   const stageOnce = (url, ctx) => {
     if (!photoScopes.has(ctx.scope)) return stageImage(url, ctx)

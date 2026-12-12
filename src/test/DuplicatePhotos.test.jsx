@@ -23,7 +23,7 @@ const start = () => ({
   ideas: [{ id: 'moth', title: 'Moth sleeve', images: [{ key: C, note: 'this shading' }, { key: D }] }],
 })
 
-function Harness({ initial = start(), readBlob = reader(), favourites = [] }) {
+function Harness({ initial = start(), readBlob = reader(), favourites = [], boards = [] }) {
   const [artists, setArtists] = useState(initial.artists)
   const [ideas, setIdeas] = useState(initial.ideas)
   return (
@@ -31,7 +31,7 @@ function Harness({ initial = start(), readBlob = reader(), favourites = [] }) {
       <DuplicatePhotos
         artists={artists} setArtists={setArtists}
         ideas={ideas} setIdeas={setIdeas}
-        concepts={[]} saved={[]} favourites={favourites}
+        concepts={[]} saved={[]} favourites={favourites} boards={boards}
         readBlob={readBlob}
       />
       <pre data-testid="artists">{JSON.stringify(artists.map((a) => a.images))}</pre>
@@ -110,6 +110,14 @@ describe('DuplicatePhotos', () => {
     await groupList()
     expect(screen.getAllByRole('button', { name: /Remove this copy/ })).toHaveLength(1)
     expect(screen.getByText('Favourited, so it stays. Remove the other copy instead.')).toBeInTheDocument()
+  })
+
+  it('keeps a copy held by a board and says why', async () => {
+    render(<Harness boards={[{ id: 'bd', name: 'Moths', photos: [{ id: 'p', image: { key: B }, addedAt: '2026-11-01' }] }]} />)
+    check()
+    await groupList()
+    expect(screen.getAllByRole('button', { name: /Remove this copy/ })).toHaveLength(1)
+    expect(screen.getByText('On a board, so it stays. Remove the other copy instead.')).toBeInTheDocument()
   })
 
   it('only reviews repeats across records, and says they may be on purpose', async () => {

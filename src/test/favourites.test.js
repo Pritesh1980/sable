@@ -116,6 +116,19 @@ describe('favourites survive a backup restore', () => {
     expect(isFavourite(fav, artistImage)).toBe(true)
     expect(isFavourite(fav, data.saved[0].image)).toBe(true)
   })
+  it('a board photo with the same bytes gets the same key as the favourite and the artist photo', async () => {
+    const { canonicalizeImages } = await import('../data/artistsPolicy')
+    const { data } = await restoreBackupImages({
+      artists: [{ id: 'z', images: [{ url: DATA, addedAt: NOW }] }], ideas: [], concepts: [], saved: [],
+      boards: [{ id: 'b', photos: [{ id: 'p', image: { url: DATA }, addedAt: NOW }] }],
+      favourites: [{ id: 'f', image: { url: DATA }, addedAt: NOW }],
+    }, { userId: 'u1' })
+    const boardImage = data.boards[0].photos[0].image
+    expect(boardImage.key).toMatch(/^user\/u1\//)
+    expect(boardImage.key).not.toContain('/boards/')
+    expect(isFavourite(data.favourites, boardImage)).toBe(true)
+    expect(isFavourite(data.favourites, canonicalizeImages(data.artists[0].images)[0])).toBe(true)
+  })
   it('keeps a favourite whose image is a plain stored key', async () => {
     const { data } = await restoreBackupImages({ artists: [], ideas: [], concepts: [], saved: [],
       favourites: [{ id: 'f', image: { key: 'user/u1/saved/s/x.jpg' }, addedAt: NOW }] }, { userId: 'u1' })

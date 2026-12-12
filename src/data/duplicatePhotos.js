@@ -2,6 +2,7 @@ import { refIdentity, refKey } from './imageRef'
 import { getImageNote } from './planning'
 import { isSameOrigin, resolveImageBlob } from './imageResolver'
 import { isFavourite } from './favourites'
+import { boardPhotoIdentities, getBoardPhotos } from './boards'
 import { normalizeBriefCrop } from './referenceImages'
 import { normalizePhotoMarkup } from './photoMarkup'
 
@@ -55,8 +56,9 @@ function titled(value, fallback) {
 }
 
 // Every photo slot in the library, each with where it is used. Favourites are
-// not uses: they point at a photo that is already listed.
-export function collectPhotoUses({ artists = [], ideas = [], concepts = [], saved = [] } = {}) {
+// not uses: they point at a photo that is already listed. A board's photos are
+// uses, so a photo kept only on a board still counts as a copy.
+export function collectPhotoUses({ artists = [], ideas = [], concepts = [], saved = [], boards = [] } = {}) {
   const uses = []
   const add = (ref, use) => {
     const id = refIdentity(ref)
@@ -83,6 +85,12 @@ export function collectPhotoUses({ artists = [], ideas = [], concepts = [], save
   }
   for (const row of saved || []) {
     add(row?.image, { kind: 'saved', recordId: row?.id, label: 'Saved photo', position: 1, of: 1, note: titled(row?.note, '') })
+  }
+  for (const board of boards || []) {
+    const photos = getBoardPhotos(board)
+    photos.forEach((photo, index) => add(photo?.image, {
+      kind: 'board', recordId: board.id, label: titled(board.name, 'Untitled board'), position: index + 1, of: photos.length, note: '',
+    }))
   }
   return uses
 }
@@ -187,10 +195,10 @@ export function findDuplicateGroups(uses = [], prints = new Map()) {
 
 // Whether `use` (one place `copy` appears) can come out. Only from an artist's
 // or an idea's photo list that keeps another copy, and only when nothing would
-// be lost: not a favourite, and not a note, crop, or markup the kept copy doesn't carry.
-// reason: 'favourite' | 'note' | 'crop' | 'markup' when that is what keeps it; null when
+// be lost: not a favourite or on a board, and not a note, crop, or markup the kept copy doesn't carry.
+// reason: 'favourite' | 'board' | 'note' | 'crop' | 'markup' when that is what keeps it; null when
 // removal simply doesn't apply (another record, or a photo that *is* its record).
-export function removalCheck(group, copy, use, { favourites = [] } = {}) {
+export function removalCheck(group, copy, use, { favourites = [], boards = [] } = {}) {
   const no = (reason = null) => ({ removable: false, reason })
   if (!LIST_KINDS.has(use?.kind)) return no()
   const siblings = group.copies
@@ -198,6 +206,7 @@ export function removalCheck(group, copy, use, { favourites = [] } = {}) {
     .flatMap((other) => other.uses.filter((u) => recordOf(u) === recordOf(use)).map((u) => ({ copy: other, use: u })))
   if (!siblings.length) return no()
   if (isFavourite(favourites, copy.ref)) return no('favourite')
+  if (boardPhotoIdentities(boards).has(copy.id)) return no('board')
   const plain = !use.note && !use.crop && !use.markup
   const keep = plain
     ? siblings[0]

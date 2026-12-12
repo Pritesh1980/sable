@@ -169,6 +169,30 @@ describe('scanSummary', () => {
   })
 })
 
+describe('board photos', () => {
+  const boards = [{ id: 'bd', name: 'Moths', photos: [{ id: 'p', image: { key: B }, addedAt: '2026-11-01' }] }, { id: 'old', name: 'Old' }]
+
+  it('collectPhotoUses lists a board use per photo and ignores a board without photos', () => {
+    const uses = collectPhotoUses(library({ boards }))
+    expect(uses.filter((u) => u.kind === 'board').map((u) => [u.recordId, u.label, u.position, u.of, u.note]))
+      .toEqual([['bd', 'Moths', 1, 1, '']])
+  })
+
+  it('labels an unnamed board', () => {
+    const uses = collectPhotoUses(library({ boards: [{ id: 'x', photos: [{ id: 'p', image: { key: B }, addedAt: 'a' }] }] }))
+    expect(uses.find((u) => u.kind === 'board').label).toBe('Untitled board')
+  })
+
+  it('blocks removal of a copy a board holds, even when it is not a favourite', async () => {
+    const { groups } = await scan(library({ boards }))
+    const group = groups.find((g) => g.copies.some((c) => c.id === `key:${B}`))
+    const copy = group.copies.find((c) => c.id === `key:${B}`)
+    const use = copy.uses.find((u) => u.kind === 'artist')
+    expect(removalCheck(group, copy, use, { favourites: [], boards })).toEqual({ removable: false, reason: 'board' })
+    expect(removalCheck(group, copy, use, { favourites: [] })).toEqual({ removable: true, keepId: `key:${A}` })
+  })
+})
+
 describe('removalCheck', () => {
   const findUse = (groups, kind, key) => {
     for (const group of groups) {
