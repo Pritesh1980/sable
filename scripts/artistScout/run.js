@@ -17,6 +17,7 @@ import {
 } from './sources.js'
 import { renderHtmlDigest, renderMarkdownDigest } from './render.js'
 import { sendViaResend } from './send.js'
+import { loadThumbnails } from './thumbnails.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_OUT_DIR = path.join(HERE, 'out')
@@ -34,9 +35,10 @@ Options:
   --count <n>         Number of picks to include (default: 5)
   --out <dir>         Directory for .md and .html previews
   --history <path>    Path to sent/dismissed JSON history
+  --thumbnails <path> Include approved images from a private JSON manifest
   --app-url <url>     Sable app URL for Quick Add links (required with --send)
   --model <id>        Gemini model ID (default: ${DEFAULT_GEMINI_MODEL})
-  --offline           Skip all network calls (local seeds only)
+  --offline           Discover from local seeds only (explicit --send still delivers)
   --no-web            Skip live studio/convention HTML fetches
   --no-gemini         Skip Gemini Search grounding even if GEMINI_API_KEY is set
   --ignore-history    Ignore previously sent handles when building previews
@@ -54,6 +56,7 @@ export function parseArgs(argv = [], env = process.env) {
     count: 5,
     out: DEFAULT_OUT_DIR,
     history: DEFAULT_HISTORY_PATH,
+    thumbnails: '',
     appUrl: env.SCOUT_APP_URL || '',
     model: env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
     offline: false,
@@ -76,6 +79,13 @@ export function parseArgs(argv = [], env = process.env) {
     else if (arg === '--count') opts.count = Math.max(1, Math.min(20, Number(next()) || 5))
     else if (arg === '--out') opts.out = next() || DEFAULT_OUT_DIR
     else if (arg === '--history') opts.history = next() || DEFAULT_HISTORY_PATH
+    else if (arg === '--thumbnails') {
+      const value = argv[i + 1]
+      if (!value?.trim() || value.trimStart().startsWith('-')) {
+        throw new Error('--thumbnails requires a manifest path')
+      }
+      opts.thumbnails = next()
+    }
     else if (arg === '--app-url') opts.appUrl = next() || opts.appUrl
     else if (arg === '--model') opts.model = next() || opts.model
     else if (arg === '--offline') opts.offline = true
@@ -147,13 +157,14 @@ export async function runScout(
   )
 
   const generatedAt = new Date().toISOString()
+  const { byHandle: thumbnails, warnings: thumbnailWarnings } = loadThumbnails(opts.thumbnails, picks)
   const meta = {
     generatedAt,
     sourceLabel: input.sourceLabel,
     appUrl: opts.appUrl || DEFAULT_PREVIEW_APP_URL,
   }
   const md = renderMarkdownDigest({ picks, profile, meta })
-  const html = renderHtmlDigest({ picks, profile, meta })
+  const html = renderHtmlDigest({ picks, profile, meta, thumbnails })
 
   mkdirSync(opts.out, { recursive: true })
   const stamp = generatedAt.slice(0, 10)
@@ -165,13 +176,23 @@ export async function runScout(
   let sentResult = null
   if (opts.send) {
     const subject = `Sable Scout (${stamp}) — ${picks.length} artists worth a look`
+    const attachments = [...thumbnails.values()].map(({ cid, filename, mimeType, content }) => ({
+      content_id: cid,
+      filename,
+      content_type: mimeType,
+      content,
+    }))
+    const deliveryHtml = attachments.length
+      ? renderHtmlDigest({ picks, profile, meta, thumbnails, imageMode: 'cid' })
+      : html
     sentResult = await sendViaResend({
       apiKey: env.RESEND_API_KEY || '',
       from: opts.from,
       to: opts.to,
       subject,
-      html,
+      html: deliveryHtml,
       text: md,
+      attachments,
       fetchImpl,
     })
   }
@@ -183,6 +204,8 @@ export async function runScout(
   const summary = {
     source: input.sourceLabel,
     picks: picks.length,
+    thumbnails: thumbnails.size,
+    thumbnailWarnings,
     webPagesChecked: roster.diagnostics.checkedUrls.length,
     webErrors: roster.diagnostics.errors.length,
     geminiStatus: gemini.skipped ? `skipped (${gemini.reason})` : `returned ${gemini.candidates.length} grounded candidates`,

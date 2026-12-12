@@ -102,41 +102,64 @@ export function renderMarkdownDigest({ picks = [], profile = {}, meta = {} } = {
   return lines.join('\n')
 }
 
-function renderCardHtml(pick, index, appUrl) {
+function renderIdentityHtml(identity, thumbnail, imageMode) {
+  if (!thumbnail) return identity
+  const { cid, mimeType, content, credit, sourceUrl, width, height } = thumbnail
+  const src = imageMode === 'cid' ? `cid:${cid}` : `data:${mimeType};base64,${content}`
+  const scale = 72 / Math.max(width, height)
+  const displayWidth = Math.max(1, Math.round(width * scale))
+  const displayHeight = Math.max(1, Math.round(height * scale))
+  return `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed;">
+      <tr>
+        <td width="84" valign="top">
+          <img src="${escapeHtml(src)}" width="${displayWidth}" height="${displayHeight}" alt="Portfolio preview"
+            style="display:block;border:0;border-radius:3px;background-color:#25211E;color:#E8E4DF;font:11px/1.2 Arial,sans-serif;" />
+        </td>
+        <td valign="top" style="overflow-wrap:anywhere;word-wrap:break-word;">${identity}</td>
+      </tr>
+    </table>
+    <p style="margin:0 0 12px 0;font:12px/1.35 Helvetica,Arial,sans-serif;color:#9B958E;overflow-wrap:anywhere;word-wrap:break-word;">
+      Image credit: <a href="${escapeHtml(sourceUrl)}" style="color:#C8A97E;">${escapeHtml(credit)}</a>
+    </p>`
+}
+
+function renderCardHtml(pick, index, appUrl, thumbnail, imageMode) {
   const displayName = pick.name && pick.name !== pick.handle ? pick.name : `@${pick.handle}`
   const badge = verificationBadgeText(pick)
   const igUrl = safeHttpUrl(pick.instagramUrl)
   const srcUrl = safeHttpUrl(pick.sourceUrl)
   const addUrl = safeHttpUrl(sableAddUrl(appUrl))
   const tagsLine = (pick.tags || []).map((t) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 8px;border:1px solid #35302B;border-radius:2px;font-family:monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#C8A97E;">${escapeHtml(t)}</span>`).join('')
+  const identity = `
+    <p style="margin:0 0 4px 0;font-family:monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#C8A97E;">
+      Pick ${index + 1} &middot; ${escapeHtml(badge)}
+    </p>
+    <h2 style="margin:0 0 4px 0;font-family:Georgia,serif;font-weight:400;font-size:21px;line-height:1.25;color:#E8E4DF;">
+      ${escapeHtml(displayName)}
+    </h2>
+    <p style="margin:0 0 12px 0;font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#9B958E;">
+      @${escapeHtml(pick.handle)}${pick.location ? ` &middot; ${escapeHtml(pick.location)}` : ''}
+    </p>`
+  const actionStyle = 'display:inline-block;margin:0 8px 8px 0;padding:10px 14px;text-decoration:none;font-family:monospace;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;border-radius:2px;'
 
   return `
   <tr>
     <td style="padding:0 0 16px 0;">
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#141414;border:1px solid #262626;border-radius:3px;">
         <tr>
-          <td style="padding:20px;">
-            <p style="margin:0 0 4px 0;font-family:monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#C8A97E;">
-              Pick ${index + 1} &middot; ${escapeHtml(badge)}
-            </p>
-            <h2 style="margin:0 0 4px 0;font-family:Georgia,serif;font-weight:400;font-size:21px;line-height:1.25;color:#E8E4DF;">
-              ${escapeHtml(displayName)}
-            </h2>
-            <p style="margin:0 0 12px 0;font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#9B958E;">
-              @${escapeHtml(pick.handle)}${pick.location ? ` &middot; ${escapeHtml(pick.location)}` : ''}
-            </p>
+          <td style="padding:20px;overflow-wrap:anywhere;word-wrap:break-word;">
+            ${renderIdentityHtml(identity, thumbnail, imageMode)}
             ${tagsLine ? `<div style="margin:0 0 10px 0;">${tagsLine}</div>` : ''}
             <p style="margin:0 0 12px 0;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#E8E4DF;">
               ${escapeHtml(pick.why)}
             </p>
             ${pick.matchedIdeaTitle ? `<p style="margin:0 0 14px 0;font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#C8A97E;">Matches your idea: <strong>${escapeHtml(pick.matchedIdeaTitle)}</strong></p>` : ''}
-            <table role="presentation" cellspacing="0" cellpadding="0">
-              <tr>
-                ${igUrl ? `<td style="padding:0 10px 8px 0;"><a href="${escapeHtml(igUrl)}" style="display:inline-block;padding:10px 14px;background-color:#C8A97E;color:#0A0A0A;text-decoration:none;font-family:monospace;font-size:12px;font-weight:bold;letter-spacing:0.08em;text-transform:uppercase;border-radius:2px;">View Instagram</a></td>` : ''}
-                ${addUrl ? `<td style="padding:0 10px 8px 0;"><a href="${escapeHtml(addUrl)}" style="display:inline-block;padding:10px 14px;border:1px solid #C8A97E;color:#E8E4DF;text-decoration:none;font-family:monospace;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;border-radius:2px;">Open Quick Add</a></td>` : ''}
-                ${srcUrl ? `<td style="padding:0 0 8px 0;"><a href="${escapeHtml(srcUrl)}" style="display:inline-block;padding:10px 12px;border:1px solid #2F2F2F;color:#9B958E;text-decoration:none;font-family:monospace;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;border-radius:2px;">Source</a></td>` : ''}
-              </tr>
-            </table>
+            <div>
+              ${igUrl ? `<a href="${escapeHtml(igUrl)}" style="${actionStyle}background-color:#C8A97E;color:#0A0A0A;font-weight:bold;">View Instagram</a>` : ''}
+              ${addUrl ? `<a href="${escapeHtml(addUrl)}" style="${actionStyle}border:1px solid #C8A97E;color:#E8E4DF;">Open Quick Add</a>` : ''}
+              ${srcUrl ? `<a href="${escapeHtml(srcUrl)}" style="${actionStyle}border:1px solid #2F2F2F;color:#9B958E;">Source</a>` : ''}
+            </div>
           </td>
         </tr>
       </table>
@@ -144,11 +167,11 @@ function renderCardHtml(pick, index, appUrl) {
   </tr>`
 }
 
-export function renderHtmlDigest({ picks = [], profile = {}, meta = {} } = {}) {
+export function renderHtmlDigest({ picks = [], profile = {}, meta = {}, thumbnails = new Map(), imageMode = 'data' } = {}) {
   const generatedDate = String(meta.generatedAt || new Date().toISOString()).slice(0, 10)
   const topStyles = (profile.tagWeights || []).slice(0, 3).map((t) => t.tag).join(', ') || 'mixed styles'
   const cards = picks.length
-    ? picks.map((pick, index) => renderCardHtml(pick, index, meta.appUrl)).join('')
+    ? picks.map((pick, index) => renderCardHtml(pick, index, meta.appUrl, thumbnails.get(pick.handle), imageMode)).join('')
     : `<tr><td style="padding:20px;background-color:#141414;border:1px solid #262626;color:#9B958E;font-family:Helvetica,Arial,sans-serif;font-size:14px;">No fresh artists cleared exclusions this run.</td></tr>`
 
   return `<!doctype html>
