@@ -33,6 +33,31 @@ GEMINI_API_KEY=... npm run scout -- --backup ~/Downloads/tattoo-backup-2026-12-1
 
 Previews are written to `scripts/artistScout/out/digest-YYYY-MM-DD.md` and `.html` (gitignored).
 
+## Optional approved portfolio thumbnails
+
+Scout never searches for or downloads thumbnails. To attach a crop you have permission to use in the preview and email, save it under the gitignored `scripts/artistScout/thumbnails/` directory and put a private `manifest.json` beside it. For example:
+
+```json
+{
+  "fictional.ink": {
+    "file": "fictional-crop.jpg",
+    "credit": "Fictional Ink",
+    "sourceUrl": "https://example.com/portfolio",
+    "permission": "Reference to a private record of the artist's approval"
+  }
+}
+```
+
+Use a relative filename, JPEG or PNG, up to 320 px on each side and 64 KiB. A 144 × 144 px crop works well; strip private metadata such as EXIF/GPS before exporting. Use a recipient-safe HTTPS link without credentials. The manifest records the operator's approval; Scout does not verify permission or share the permission reference.
+
+```bash
+npm run scout -- --offline --thumbnails scripts/artistScout/thumbnails/manifest.json
+```
+
+Thumbnails are matched only after Scout picks and ranks the artists. Missing rows leave a complete text entry, and skipped invalid rows are reported as `thumbnailWarnings` in the CLI summary. Markdown is unchanged. With explicit `--send`, approved thumbnails are inline attachments, not remote image URLs. Some email clients may hide inline images; the credit and artist links remain visible without them.
+
+The local HTML preview embeds a copy of the artwork. Keep it in the gitignored default output directory or another private location, especially when setting `--out`. Do not commit it, the manifest, or the source files.
+
 ## Dismissing handles & avoiding repeats
 
 Preview runs do **not** mark handles as sent unless you pass `--record` or `--send`. To exclude specific handles permanently:
