@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   appendWallPhotoToIdea,
   buildLibraryPhotoItems,
+  boardPhotoItems,
+  buildPhotosIdeaDraft,
   buildWallIdeaDraft,
   canUseInIdea,
   filterLibraryPhotoItems,
@@ -240,5 +242,46 @@ describe('buildLibraryPhotoItems & filterLibraryPhotoItems', () => {
       { id: 'key:user/u1/artists/a/2.jpg', photoNumber: 2, isFavourite: true, alreadyInIdea: true },
       { id: 'key:user/u1/saved/s1/1.jpg', photoNumber: 1, isFavourite: false, alreadyInIdea: false },
     ])
+  })
+})
+
+describe('buildPhotosIdeaDraft', () => {
+  const a = { image: { key: 'user/u1/a.jpg' }, styles: ['blackwork'], artistId: 'a1', handle: 'ash' }
+  const b = { image: { key: 'user/u1/b.jpg' }, styles: ['blackwork', 'fine-line', 'bogus'], artistId: 'a2', handle: 'bo' }
+
+  it('unions tags and artists, with default notes', () => {
+    const draft = buildPhotosIdeaDraft([a, b, { ...a, image: { key: 'user/u1/c.jpg' } }], { id: 'i1' })
+    expect(draft.id).toBe('i1')
+    expect(draft.tags).toEqual(['blackwork', 'fine-line'])
+    expect(draft.linkedArtists).toEqual(['a1', 'a2'])
+    expect(draft.images[0]).toEqual({ key: 'user/u1/a.jpg', note: 'From @ash' })
+  })
+
+  it('uses the saved note for saved items', () => {
+    const draft = buildPhotosIdeaDraft([{ image: { key: 'user/u1/s.jpg' }, savedId: 's1', note: ' mine ' }])
+    expect(draft.images[0].note).toBe('mine')
+  })
+
+  it('dedupes by identity', () => {
+    expect(buildPhotosIdeaDraft([a, { ...a }]).images).toHaveLength(1)
+  })
+
+  it('returns null when nothing is storable', () => {
+    expect(buildPhotosIdeaDraft([{ image: 'data:image/png;base64,AAAA' }])).toBeNull()
+    expect(buildPhotosIdeaDraft([])).toBeNull()
+  })
+})
+
+describe('boardPhotoItems', () => {
+  it('maps to wall items and falls back for missing ones', () => {
+    const wall = [{ image: { key: 'user/u1/a.jpg', addedAt: 'x' }, styles: ['blackwork'], artistId: 'a1' }]
+    const board = { photos: [
+      { id: 'p1', image: { key: 'user/u1/a.jpg' }, addedAt: '2026-01-01' },
+      { id: 'p2', image: { key: 'user/u1/gone.jpg' }, addedAt: '2026-01-02' },
+    ] }
+    const items = boardPhotoItems(board, wall)
+    expect(items[0]).toBe(wall[0])
+    expect(items[1]).toEqual({ image: { key: 'user/u1/gone.jpg' }, styles: [], artistId: null })
+    expect(boardPhotoItems({}, wall)).toEqual([])
   })
 })
