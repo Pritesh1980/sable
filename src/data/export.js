@@ -6,6 +6,7 @@ import { refIdentity, refKey } from './imageRef'
 import { resolveImageBlob } from './imageResolver'
 import { blobToDataUrl, needsStaging, stageImage } from './imageStaging'
 import { normalizeReferenceImages } from './referenceImages'
+import { getBoardPhotos } from './boards'
 
 // v1 backups hold image refs and whatever display urls were in memory — for a
 // Supabase account those are signed urls that expire within the hour. v2
@@ -323,10 +324,12 @@ export function buildIdeaBrief(idea, artists = []) {
 export function buildBoardBrief(board, ideas = [], artists = []) {
   const byId = new Map(ideas.map((idea) => [idea.id, idea]))
   const boardIdeas = board.ideaIds?.map((id) => byId.get(id)).filter(Boolean) || []
+  const photoCount = getBoardPhotos(board).length
 
   return compactList([
     `Tattoo board: ${board.name || 'Untitled board'}`,
     board.description ? `\nTheme\n${board.description}` : '',
+    photoCount ? `\nReference photos: ${photoCount}` : '',
     boardIdeas.length
       ? `\nIdeas\n${boardIdeas.map((idea, index) => {
           const linked = artists.filter((artist) => idea.linkedArtists?.includes(artist.id))
@@ -338,6 +341,6 @@ export function buildBoardBrief(board, ideas = [], artists = []) {
             linked.length ? `   Artists: ${linked.map((a) => a.name || `@${a.handle}`).join(', ')}` : '',
           ])
         }).join('\n\n')}`
-      : '\nIdeas\nNone added',
+      : photoCount ? '' : '\nIdeas\nNone added',
   ])
 }
