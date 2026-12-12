@@ -98,3 +98,7 @@ __pycache__/
 text-search-eval/
 # scripts/ideaMatchEval: the owner's Ideas and photos, staged from a backup
 idea-match-eval/
+
+# Artist Scout prototype local output and sent/dismissed history
+scripts/artistScout/out/
+scripts/artistScout/history.json
