@@ -189,7 +189,7 @@ describe('studio/convention rosters & subpage crawl budget', () => {
       allowWeb: true,
     })
 
-    assert.ok(diagnostics.checkedUrls.includes('https://www.noregretsuk.com/artists'))
+    assert.ok(diagnostics.checkedUrls.some((u) => u === 'https://www.noregretsuk.com/artists'))
     const resident = candidates.find((c) => c.handle === 'subpage_resident')
     assert.ok(resident)
     assert.deepEqual(resident.tags, [])

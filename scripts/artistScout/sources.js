@@ -242,12 +242,12 @@ export function parseBigLondonLineup(raw = BIG_LONDON_2026) {
   return rows
 }
 
+const HTML_ENTITIES = { '&amp;': '&', '&quot;': '"', '&#39;': "'" }
+
 function stripTags(htmlText = '') {
   return String(htmlText || '')
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
+    .replace(/&(?:amp|quot|#39);/gi, (entity) => HTML_ENTITIES[entity.toLowerCase()] || entity)
     .replace(/\s+/g, ' ')
     .trim()
 }
