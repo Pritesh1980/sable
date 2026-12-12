@@ -179,6 +179,28 @@ describe('Scout thumbnail manifest', () => {
     assert.deepEqual(warnings, [])
   })
 
+  it('skips only the selected approval row with repeated fields', (t) => {
+    const { manifest } = thumbFixture(t)
+    const cleanRow = JSON.stringify({
+      ...thumbRow,
+      credit: 'Artist: [Official] {Studio}',
+      notes: { credit: 'Not an approval field', samples: [{ file: 'nested.png' }] },
+    })
+    const selected = [...thumbPicks, { handle: 'other.ink' }]
+    for (const field of ['"file":"other-private.png"', '"permi\\u0073sion":null']) {
+      writeFileSync(manifest, `{
+        "fictional.ink":{${field},${cleanRow.slice(1)},
+        "other.ink":${cleanRow},
+        "unselected.ink":{"file":null,"file":"somewhere.png"}
+      }`)
+      const { byHandle, warnings } = loadThumbnails(manifest, selected)
+      assert.deepEqual([...byHandle.keys()], ['other.ink'])
+      assert.equal(warnings.length, 1)
+      assert.match(warnings[0], /^@fictional\.ink:.*duplicate.*field/i)
+      assert.doesNotMatch(warnings[0], /private|\.png/)
+    }
+  })
+
   it('skips PNGs with corrupted chunk data even if the container length is intact', (t) => {
     const { assets, manifest, put } = thumbFixture(t)
     const corrupt = Buffer.from(png)

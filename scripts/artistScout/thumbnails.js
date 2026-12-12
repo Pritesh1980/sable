@@ -159,17 +159,15 @@ function readThumbnail(dir, row, ordinal) {
 }
 
 // JSON.parse validates the document but collapses repeated property names.
-// Walk its tokens to preserve occurrences of top-level keys before matching.
-function* manifestKeys(json) {
+// Preserve artist keys and their direct row fields, not nested metadata.
+function* manifestProperties(json) {
   let depth = 0
   let stringToken
   for (const [token] of json.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:]/g)) {
     if (token === '{' || token === '[') depth += 1
     else if (token === '}' || token === ']') depth -= 1
-    else if (depth === 1) {
-      if (token === ':') yield JSON.parse(stringToken)
-      else stringToken = token
-    }
+    else if (token !== ':') stringToken = token
+    else if (depth === 1 || depth === 2) yield { name: JSON.parse(stringToken), isField: depth === 2 }
   }
 }
 
@@ -195,17 +193,27 @@ export function loadThumbnails(manifestPath, picks) {
 
   const rows = new Map()
   const duplicates = new Set()
-  for (const key of manifestKeys(json)) {
-    const handle = normalizeHandle(key)
-    if (!handle) continue
-    if (rows.has(handle)) duplicates.add(handle)
-    rows.set(handle, manifest[key])
+  const duplicateFields = new Set()
+  const fields = new Set()
+  let rowHandle = ''
+  for (const { name, isField } of manifestProperties(json)) {
+    if (isField) {
+      if (rowHandle && fields.has(name)) duplicateFields.add(rowHandle)
+      fields.add(name)
+    } else {
+      fields.clear()
+      rowHandle = normalizeHandle(name)
+      if (!rowHandle) continue
+      if (rows.has(rowHandle)) duplicates.add(rowHandle)
+      rows.set(rowHandle, manifest[name])
+    }
   }
 
   picks.forEach(({ handle }, index) => {
     if (!rows.has(handle)) return
     try {
       requireThumbnail(!duplicates.has(handle), 'ambiguous duplicate manifest keys')
+      requireThumbnail(!duplicateFields.has(handle), 'ambiguous duplicate approval fields')
       byHandle.set(handle, readThumbnail(dir, rows.get(handle), index + 1))
     } catch (error) {
       const reason = error instanceof ThumbnailError ? error.message : 'could not read the image file'
