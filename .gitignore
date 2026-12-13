@@ -102,3 +102,4 @@ idea-match-eval/
 # Artist Scout prototype local output and sent/dismissed history
 scripts/artistScout/out/
 scripts/artistScout/history.json
+scripts/artistScout/thumbnails/

@@ -7,6 +7,7 @@ export async function sendViaResend({
   subject,
   html,
   text,
+  attachments = [],
   fetchImpl = globalThis.fetch,
 } = {}) {
   if (!apiKey) throw new Error('RESEND_API_KEY is required when --send is passed.')
@@ -25,6 +26,7 @@ export async function sendViaResend({
       subject,
       html,
       text,
+      ...(attachments.length ? { attachments } : {}),
     }),
     signal: AbortSignal.timeout(15000),
   })
