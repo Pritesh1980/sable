@@ -130,20 +130,25 @@ Crop settings follow each reference through backup and restore.
 
 ## Mood boards
 
-**Boards** (the second tab on the Ideas page) group related ideas into a themed collection — handy for a
-sleeve or a connected set of pieces. A board can keep its own cover; otherwise its cover
-comes from the first idea with an image. A generated demo cover is labeled on the board
+**Boards** (the second tab on the Ideas page) group related photos and ideas into a themed
+collection — handy for a sleeve or a connected set of pieces. A board can keep its own cover;
+otherwise its cover comes from the first idea with an image, then from its first photo. A generated demo cover is labeled on the board
 card, and the label stays visible in the board editor when demo references appear.
 
 ![The Boards list](../public/guide/boards-list.png)
 
 ### Build a board
 
-Tap **+** (you need at least one idea first). In the board editor you can:
+Tap **+**; a board can start empty. In the board editor you can:
 
 ![The board editor](../public/guide/board-editor.png)
 
 - Give the board a **name** and **description**.
+- Add **photos** with **Add photos**, which opens your library (artists' photos, saved photos
+  and favourites). A photo already on the board is skipped. Tap **×** on a photo to take it off.
+- Tick photos and tap **Make idea** to turn them into a new idea. Save it and you return to
+  the board with the idea added; cancel and nothing changes. A photo already used by an
+  idea shows **In an idea**.
 - **Add ideas** from the list at the bottom; **reorder** them with the ▲ ▼ arrows; remove
   one with **×**.
 - **Copy brief** to export the whole board — every idea plus its linked artists — as text.
@@ -152,6 +157,19 @@ Tap **+** (you need at least one idea first). In the board editor you can:
   with their titles) via the system share sheet or as a PNG download.
 
 > **Tip:** deleting a board never deletes the ideas inside it.
+
+### Find patterns
+
+With six or more favourites that aren't on a board or in an idea yet, **Find patterns** appears
+beside **+**. It groups look-alike favourites so you can spot a theme in what you already like.
+
+- It runs on your device and nothing is uploaded. Opening it only reads photos already
+  compared; if some haven't been, tap **Compare your favourites** (the first time downloads
+  the on-device model, once).
+- Each group shows its photos; untick any that don't belong, type a name under **Name this
+  pattern**, and tap **Keep as board**. The photos move onto a new board.
+- **Broader** makes bigger, looser groups; **Tighter** makes smaller, closer ones.
+- A favourite you later unfavourite stays on the board it was kept on.
 
 ---
 
