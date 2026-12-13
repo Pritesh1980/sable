@@ -109,7 +109,7 @@ export function suggestPhotoGroups(candidates = [], getVec, { threshold = PATTER
     groups.push({
       key: idx
         .map((i) => indexed[i].id)
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
         .join('|'),
       photos: ordered.map((o) => indexed[o.i].rec),
       cohesion: total / pairs,
