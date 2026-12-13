@@ -373,6 +373,7 @@ function BoardModal({ board, onClose, onSave, onDelete, onMakeIdea, ideas, artis
         saved={saved}
         favourites={favourites}
         existingImages={photos.map((p) => p.image)}
+        target="board"
         onAdd={addPhotos}
         onClose={() => setLibraryOpen(false)}
       />

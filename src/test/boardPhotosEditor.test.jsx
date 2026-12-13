@@ -87,6 +87,20 @@ describe('board photos editor', () => {
     expect(screen.getByText('Photos (4)')).toBeInTheDocument()
   })
 
+  it('uses board wording in the picker and hides the idea-only options', () => {
+    render(<Harness boards={[board()]} />)
+    openBoard()
+    fireEvent.click(screen.getByRole('button', { name: 'Add photos' }))
+    const picker = screen.getByRole('dialog', { name: 'Choose from library' })
+    fireEvent.click(within(picker).getByRole('button', { name: 'All photos (4)' }))
+    expect(within(picker).getAllByText('On board')).toHaveLength(2)
+    expect(within(picker).queryByText('In idea')).toBeNull()
+    expect(within(picker).getByRole('button', { name: /^Photo 1 by .*already on this board$/ })).toBeDisabled()
+    fireEvent.click(within(picker).getByRole('button', { name: /^Photo 3 by/ }))
+    expect(within(picker).queryByText('Add artist / photo note')).toBeNull()
+    expect(within(picker).queryByText(/Also link/)).toBeNull()
+  })
+
   it('shows In an idea on a photo an idea already holds', () => {
     const idea = { id: 'i0', title: 'Old', tags: [], images: [{ key: keyFor(1) }], linkedArtists: [], status: 'idea' }
     render(<Harness boards={[board()]} ideas={[idea]} />)
