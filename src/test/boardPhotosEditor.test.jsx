@@ -162,8 +162,12 @@ describe('board photos editor', () => {
     openBoard()
     expect(screen.getByText('Select photos to make an idea from them.')).toBeInTheDocument()
     const tile = screen.getByRole('button', { name: 'Select photo 1' })
-    // The select control covers the whole tile, not only the corner circle.
-    expect(tile.className).toMatch(/inset-0/)
+    // Tapping the photo itself (the tile, not the corner circle) toggles selection.
+    fireEvent.click(tile.closest('li'))
+    expect(tile).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(tile.closest('li'))
+    expect(tile).toHaveAttribute('aria-pressed', 'false')
+    // The corner circle toggles once, not twice.
     fireEvent.click(tile)
     expect(tile).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByText('Select photos to make an idea from them.')).toBeNull()

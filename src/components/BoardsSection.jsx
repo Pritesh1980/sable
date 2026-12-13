@@ -69,7 +69,12 @@ function BoardPhotoTile({ photo, position, selected, inIdea, onToggle, onRemove 
   const { status } = useImageSrc(photo.image)
   const ready = status === 'ready'
   return (
-    <li className="group relative aspect-square rounded-xs overflow-hidden bg-ink-muted border border-ink-border">
+    // Tapping the photo itself selects it; the corner circle is the labelled control
+    // for keyboards and screen readers (it stops the bubble so a tap toggles once).
+    <li
+      onClick={ready ? onToggle : undefined}
+      className={`group relative aspect-square rounded-xs overflow-hidden bg-ink-muted border ${selected ? 'border-accent' : 'border-ink-border'} ${ready ? 'cursor-pointer' : ''}`}
+    >
       {status === 'unavailable' ? (
         <OfflinePhoto className="w-full h-full" compact />
       ) : status === 'loading' ? (
@@ -84,19 +89,19 @@ function BoardPhotoTile({ photo, position, selected, inIdea, onToggle, onRemove 
       )}
       <button
         type="button"
-        onClick={onToggle}
+        onClick={(e) => { e.stopPropagation(); onToggle() }}
         disabled={!ready}
         aria-pressed={selected}
         aria-label={`Select photo ${position}`}
-        className={`absolute inset-0 flex items-start justify-start outline-hidden focus-visible:ring-2 focus-visible:ring-cream disabled:opacity-30`}
+        className={`absolute top-0 left-0 w-11 h-11 flex items-center justify-center outline-hidden focus-visible:ring-2 focus-visible:ring-cream disabled:opacity-30`}
       >
-        <span className={`m-2.5 w-6 h-6 rounded-full border flex items-center justify-center text-xs text-cream ${selected ? 'bg-accent border-accent' : 'bg-ink-black/70 border-cream-muted/60'}`}>
+        <span className={`w-6 h-6 rounded-full border flex items-center justify-center text-xs text-cream ${selected ? 'bg-accent border-accent' : 'bg-ink-black/70 border-cream-muted/60'}`}>
           {selected ? '✓' : ''}
         </span>
       </button>
       <button
         type="button"
-        onClick={onRemove}
+        onClick={(e) => { e.stopPropagation(); onRemove() }}
         aria-label={`Remove photo ${position}`}
         title="Remove photo"
         className="absolute top-0 right-0 w-11 h-11 flex items-center justify-center text-accent text-xl leading-none can-hover:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 outline-hidden focus-visible:ring-2 focus-visible:ring-cream transition-opacity"
