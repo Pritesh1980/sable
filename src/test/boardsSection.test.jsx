@@ -47,6 +47,6 @@ describe('BoardsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Find patterns' }))
     expect(screen.getByRole('dialog', { name: 'Find patterns' })).toBeInTheDocument()
     expect(buildStyleIndex).not.toHaveBeenCalled()
-    expect(loadVectors).toBeDefined()
+    expect(loadVectors).toHaveBeenCalled()
   })
 })

@@ -156,4 +156,53 @@ describe('board photos editor', () => {
     expect(spy.boards[0].ideaIds).toEqual([])
     expect(screen.getByPlaceholderText('Board name…')).toBeInTheDocument()
   })
+
+  it('selects a photo by tapping the photo itself, and shows the hint only while nothing is selected', () => {
+    render(<Harness boards={[board()]} />)
+    openBoard()
+    expect(screen.getByText('Select photos to make an idea from them.')).toBeInTheDocument()
+    const tile = screen.getByRole('button', { name: 'Select photo 1' })
+    // The select control covers the whole tile, not only the corner circle.
+    expect(tile.className).toMatch(/inset-0/)
+    fireEvent.click(tile)
+    expect(tile).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByText('Select photos to make an idea from them.')).toBeNull()
+  })
+
+  it('leaves a photo that is not ready unselectable', () => {
+    // Key 9 is not registered, so it never resolves to a display url.
+    const unready = { id: 'p9', image: { key: keyFor(9) }, addedAt: 9 }
+    render(<Harness boards={[board({ photos: [photo(1), unready] })]} />)
+    openBoard()
+    expect(screen.getByRole('button', { name: 'Select photo 2' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Select photo 1' })).toBeEnabled()
+  })
+
+  it('clears Name the board first once a name is typed', () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'New board' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add photos' }))
+    const picker = screen.getByRole('dialog', { name: 'Choose from library' })
+    fireEvent.click(within(picker).getByRole('button', { name: 'All photos (4)' }))
+    fireEvent.click(within(picker).getByRole('button', { name: /^Photo 1 by/ }))
+    fireEvent.click(within(picker).getByRole('button', { name: 'Add photo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select photo 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Make idea (1)' }))
+    expect(screen.getByText('Name the board first.')).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('Board name…'), { target: { value: 'Sleeve' } })
+    expect(screen.queryByText('Name the board first.')).toBeNull()
+  })
+
+  it('counts photos on the board list card', () => {
+    const idea = { id: 'i0', title: 'Old', tags: [], images: [], linkedArtists: [], status: 'idea' }
+    const { unmount } = render(<Harness boards={[board({ name: 'Photos only' })]} />)
+    expect(screen.getByText('2 photos')).toBeInTheDocument()
+    expect(screen.queryByText('0 ideas')).toBeNull()
+    unmount()
+    const both = render(<Harness boards={[board({ name: 'Both', ideaIds: ['i0'], photos: [photo(1)] })]} ideas={[idea]} />)
+    expect(screen.getByText('1 idea · 1 photo')).toBeInTheDocument()
+    both.unmount()
+    render(<Harness boards={[board({ name: 'Ideas only', ideaIds: ['i0'], photos: [] })]} ideas={[idea]} />)
+    expect(screen.getByText('1 idea')).toBeInTheDocument()
+  })
 })

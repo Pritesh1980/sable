@@ -27,7 +27,11 @@ import { randomId } from '../data/randomId'
 
 function BoardCard({ board, ideas, onOpen }) {
   const cover = getBoardCover(board, ideas)
-  const count = board.ideaIds.length
+  const ideaCount = board.ideaIds.length
+  const photoCount = getBoardPhotos(board).length
+  const parts = []
+  if (ideaCount > 0 || photoCount === 0) parts.push(`${ideaCount} idea${ideaCount !== 1 ? 's' : ''}`)
+  if (photoCount > 0) parts.push(`${photoCount} photo${photoCount !== 1 ? 's' : ''}`)
 
   return (
     <button
@@ -52,7 +56,7 @@ function BoardCard({ board, ideas, onOpen }) {
           <p className="text-cream-muted text-sm font-body line-clamp-2 mb-2">{board.description}</p>
         )}
         <p className="text-cream-muted/80 text-[0.6875rem] font-mono tracking-widest uppercase">
-          {count} idea{count !== 1 ? 's' : ''}
+          {parts.join(' · ')}
         </p>
       </div>
     </button>
@@ -84,9 +88,9 @@ function BoardPhotoTile({ photo, position, selected, inIdea, onToggle, onRemove 
         disabled={!ready}
         aria-pressed={selected}
         aria-label={`Select photo ${position}`}
-        className={`absolute top-0 left-0 w-11 h-11 flex items-center justify-center outline-hidden focus-visible:ring-2 focus-visible:ring-cream disabled:opacity-30`}
+        className={`absolute inset-0 flex items-start justify-start outline-hidden focus-visible:ring-2 focus-visible:ring-cream disabled:opacity-30`}
       >
-        <span className={`w-6 h-6 rounded-full border flex items-center justify-center text-xs text-cream ${selected ? 'bg-accent border-accent' : 'bg-ink-black/70 border-cream-muted/60'}`}>
+        <span className={`m-2.5 w-6 h-6 rounded-full border flex items-center justify-center text-xs text-cream ${selected ? 'bg-accent border-accent' : 'bg-ink-black/70 border-cream-muted/60'}`}>
           {selected ? '✓' : ''}
         </span>
       </button>
@@ -247,7 +251,10 @@ function BoardModal({ board, onClose, onSave, onDelete, onMakeIdea, ideas, artis
           className="bg-transparent border-b border-ink-border text-cream font-display text-2xl w-full outline-hidden focus-visible:ring-2 focus-visible:ring-accent pb-1 placeholder-cream-muted/60"
           placeholder="Board name…"
           value={draft.name}
-          onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+          onChange={(e) => {
+            if (e.target.value.trim()) setMakeIdeaNote('')
+            setDraft((d) => ({ ...d, name: e.target.value }))
+          }}
         />
 
         <div>
@@ -275,6 +282,9 @@ function BoardModal({ board, onClose, onSave, onDelete, onMakeIdea, ideas, artis
               Add photos
             </button>
           </div>
+          {onMakeIdea && photos.length > 0 && selectedPhotos.length === 0 && (
+            <p className="mb-3 text-xs text-cream-muted font-body">Select photos to make an idea from them.</p>
+          )}
           {photos.length > 0 && (
             <ul className="grid grid-cols-3 gap-2">
               {photos.map((photo, i) => (

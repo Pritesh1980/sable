@@ -3,17 +3,22 @@ import { vectorLookup } from '../data/embeddings'
 import { refIdentity } from '../data/imageRef'
 import { loadVectors, buildStyleIndex } from '../data/styleIndex'
 
-// The style index for a set of extra photos beside the artists' (#290, #292, #299): Ideas' reference photos
-// (Plan, Brief) or favourites (Find patterns), read on mount and never embedded on mount, so
-// opening Plan or Brief cannot start the model download. Idea photos sit in the
-// same index under their stored ref's identity (the blob key, which is stable),
-// not their display url.
+// The style index for a set of photos beside the artists' (#290, #292, #299): an Idea's reference
+// photos (Plan, Brief), a Board's photos, or the favourites (Find patterns). Vectors are read on
+// mount and never embedded on mount, so opening Plan, Brief or Boards cannot start the model
+// download. Photos sit in the same index under their stored ref's identity (the blob key, which
+// is stable), not their display url.
+//
+// `refs` must be memoised by the caller: a new array each render re-keys the effects.
 //
 // `getVec` is null until the index has been read, and stays null when no artist
-// photo is indexed: callers then rank by tags alone, as before.
-// `missing` counts Idea photos not yet indexed while artists are; `match()`
-// embeds just those, on a tap. `unreadable` counts the ones a tap tried and
-// could not read (offline, or the photo is gone), so the UI can say so.
+// photo is indexed (unless `requireArtistIndex` is false): callers then rank by tags alone.
+// `missing` counts photos of the set not yet indexed; `match()` embeds just those, on a tap.
+// `unreadable` counts the ones a tap tried and could not read (offline, or the photo is gone),
+// so the UI can say so.
+//
+// Unmounting aborts a running match() for every caller. Vectors already stored are kept, so a
+// later tap resumes where it stopped.
 const indexListeners = new Set()
 
 function notifyIndexListeners() {
