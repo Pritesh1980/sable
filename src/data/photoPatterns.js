@@ -5,7 +5,12 @@ import { ideaContainsWallPhoto } from './wallIdeas'
 import { cosineSimilarity, meanVector } from './embeddings'
 import { refIdentity } from './imageRef'
 
-export const PATTERN_THRESHOLDS = { broader: 0.78, default: 0.82, tighter: 0.86 }
+// From scripts/patternEval on the local library (409 photos, Dec 2026), judged
+// by eye. At 0.86 groups read as one look (3–8 photos, few strays; 110 grouped).
+// At 0.84 more photos group but the largest groups blend broad black-and-grey
+// sleeves; at 0.82 and below they are mixed. Favourites are a narrower set than
+// the whole library, so re-run the eval on a backup before moving these.
+export const PATTERN_THRESHOLDS = { broader: 0.84, default: 0.86, tighter: 0.88 }
 export const MIN_PATTERN_CANDIDATES = 6
 export const MIN_GROUP_SIZE = 3
 export const MAX_PATTERN_CANDIDATES = 300
