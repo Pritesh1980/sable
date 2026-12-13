@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
 import RefImage from './RefImage'
+import ArtistImage from './ArtistImage'
+import OfflinePhoto from './OfflinePhoto'
+import LibraryPhotoPicker from './LibraryPhotoPicker'
+import useImageSrc from '../hooks/useImageSrc'
 import GeneratedArtworkNotice from './GeneratedArtworkNotice'
 import {
   BLANK_BOARD,
@@ -8,7 +12,11 @@ import {
   moveIdeaInBoard,
   getBoardIdeas,
   getBoardCover,
+  getBoardPhotos,
+  addPhotosToBoard,
+  removePhotoFromBoard,
 } from '../data/boards'
+import { boardPhotoItems, ideaContainsWallPhoto } from '../data/wallIdeas'
 import { exportBoardCardImage } from '../data/briefCard'
 import { buildBoardBrief } from '../data/export'
 import { useFocusOnOpen } from '../hooks/useDialogFocus'
@@ -51,7 +59,54 @@ function BoardCard({ board, ideas, onOpen }) {
   )
 }
 
-function BoardModal({ board, onClose, onSave, onDelete, ideas, artists }) {
+// One photo in the board editor. Only a photo that is on screen can be picked
+// for Make idea: a loading or offline one keeps its place but has no toggle.
+function BoardPhotoTile({ photo, position, selected, inIdea, onToggle, onRemove }) {
+  const { status } = useImageSrc(photo.image)
+  const ready = status === 'ready'
+  return (
+    <li className="group relative aspect-square rounded-xs overflow-hidden bg-ink-muted border border-ink-border">
+      {status === 'unavailable' ? (
+        <OfflinePhoto className="w-full h-full" compact />
+      ) : status === 'loading' ? (
+        <div className="w-full h-full" aria-busy="true" />
+      ) : (
+        <ArtistImage src={photo.image} label="" className="w-full h-full object-cover" monogramClassName="text-xl" loading="lazy" />
+      )}
+      {inIdea && (
+        <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-ink-black/90 px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-wider text-cream-muted">
+          In an idea
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={!ready}
+        aria-pressed={selected}
+        aria-label={`Select photo ${position}`}
+        className={`absolute top-0 left-0 w-11 h-11 flex items-center justify-center outline-hidden focus-visible:ring-2 focus-visible:ring-cream disabled:opacity-30`}
+      >
+        <span className={`w-6 h-6 rounded-full border flex items-center justify-center text-xs text-cream ${selected ? 'bg-accent border-accent' : 'bg-ink-black/70 border-cream-muted/60'}`}>
+          {selected ? '✓' : ''}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove photo ${position}`}
+        title="Remove photo"
+        className="absolute top-0 right-0 w-11 h-11 flex items-center justify-center text-accent text-xl leading-none can-hover:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 outline-hidden focus-visible:ring-2 focus-visible:ring-cream transition-opacity"
+      >
+        <span className="w-6 h-6 flex items-center justify-center rounded-xs bg-ink-black/70">×</span>
+      </button>
+    </li>
+  )
+}
+
+function BoardModal({ board, onClose, onSave, onDelete, onMakeIdea, ideas, artists, saved = [], favourites = [], wallItems = [] }) {
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState([])
+  const [makeIdeaNote, setMakeIdeaNote] = useState('')
   const [draft, setDraft] = useState({ ...BLANK_BOARD, ...board })
   const [copied, setCopied] = useState(false)
   const [shareState, setShareState] = useState('idle')
@@ -82,6 +137,35 @@ function BoardModal({ board, onClose, onSave, onDelete, ideas, artists }) {
     onSave({ ...draft, id: draft.id || Date.now().toString() })
   }
 
+  const photos = getBoardPhotos(draft)
+  const selectedPhotos = photos.filter((p) => selectedIds.includes(p.id))
+
+  function toggleSelected(id) {
+    setMakeIdeaNote('')
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+  }
+
+  function addPhotos({ images }) {
+    setDraft((d) => addPhotosToBoard(d, images))
+    setLibraryOpen(false)
+  }
+
+  function removePhoto(id) {
+    setSelectedIds((prev) => prev.filter((x) => x !== id))
+    setDraft((d) => removePhotoFromBoard(d, id))
+  }
+
+  // Saves the board exactly as Save would, then hands the picked photos on.
+  function makeIdea() {
+    if (!draft.name.trim()) {
+      setMakeIdeaNote('Name the board first.')
+      return
+    }
+    const toSave = { ...draft, id: draft.id || randomId() }
+    const items = boardPhotoItems(toSave, wallItems).filter((_, i) => selectedIds.includes(photos[i].id))
+    onMakeIdea(toSave, items)
+  }
+
   async function copyBoardBrief() {
     await navigator.clipboard.writeText(buildBoardBrief(draft, ideas, artists))
     setCopied(true)
@@ -104,7 +188,8 @@ function BoardModal({ board, onClose, onSave, onDelete, ideas, artists }) {
   }
 
   return (
-    <div className="fixed inset-0 top-[var(--nav-top)] z-50 bg-ink-black flex flex-col animate-fade-in overflow-y-auto">
+    <>
+    <div inert={libraryOpen || undefined} aria-hidden={libraryOpen || undefined} className="fixed inset-0 top-[var(--nav-top)] z-50 bg-ink-black flex flex-col animate-fade-in overflow-y-auto">
       <div className="px-5 pt-safe-top pt-6 pb-2 border-b border-ink-border sticky top-0 bg-ink-black z-10">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <button onClick={onClose} className="min-h-11 text-cream-muted hover:text-cream text-sm tracking-widest uppercase">
@@ -176,6 +261,49 @@ function BoardModal({ board, onClose, onSave, onDelete, ideas, artists }) {
           />
         </div>
 
+        {/* Photos in board */}
+        <div>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <p className="text-xs font-mono text-cream-muted tracking-widest uppercase">
+              Photos ({photos.length})
+            </p>
+            <button
+              type="button"
+              onClick={() => setLibraryOpen(true)}
+              className="min-h-11 px-3 rounded-xs border border-ink-border text-cream-muted hover:text-cream hover:border-cream-muted/50 transition-colors text-sm"
+            >
+              Add photos
+            </button>
+          </div>
+          {photos.length > 0 && (
+            <ul className="grid grid-cols-3 gap-2">
+              {photos.map((photo, i) => (
+                <BoardPhotoTile
+                  key={photo.id}
+                  photo={photo}
+                  position={i + 1}
+                  selected={selectedIds.includes(photo.id)}
+                  inIdea={ideas.some((idea) => ideaContainsWallPhoto(idea, photo.image))}
+                  onToggle={() => toggleSelected(photo.id)}
+                  onRemove={() => removePhoto(photo.id)}
+                />
+              ))}
+            </ul>
+          )}
+          {onMakeIdea && selectedPhotos.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={makeIdea}
+                className="min-h-11 px-4 rounded-xs border border-accent/60 text-accent hover:text-accent-hover text-sm transition-colors"
+              >
+                {`Make idea (${selectedPhotos.length})`}
+              </button>
+              <p role="status" className="font-mono text-xs text-cream-muted min-w-0">{makeIdeaNote}</p>
+            </div>
+          )}
+        </div>
+
         {/* Ideas in board */}
         <div>
           <p className="text-xs font-mono text-cream-muted tracking-widest uppercase mb-3">
@@ -239,12 +367,23 @@ function BoardModal({ board, onClose, onSave, onDelete, ideas, artists }) {
         )}
       </div>
     </div>
+    {libraryOpen && (
+      <LibraryPhotoPicker
+        artists={artists}
+        saved={saved}
+        favourites={favourites}
+        existingImages={photos.map((p) => p.image)}
+        onAdd={addPhotos}
+        onClose={() => setLibraryOpen(false)}
+      />
+    )}
+    </>
   )
 }
 
 // The Boards tab of the Ideas page. Boards stay their own synced collection
 // (tattoo_boards) — only the UI lives here now.
-export default function BoardsSection({ boards, setBoards, ideas, artists, favourites = [] }) {
+export default function BoardsSection({ boards, setBoards, ideas, artists, favourites = [], saved = [], wallItems = [], onMakeIdea, reopenBoardId = null, onReopened }) {
   const [modal, setModal] = useState(null)
   const patterns = useOverlayParam('patterns')
 
@@ -254,6 +393,22 @@ export default function BoardsSection({ boards, setBoards, ideas, artists, favou
       return exists ? prev.map((b) => (b.id === board.id ? board : b)) : [...prev, board]
     })
     setModal(null)
+  }
+
+  // Back from the idea editor opened by Make idea: reopen that board.
+  const [reopened, setReopened] = useState(null)
+  if (reopenBoardId !== reopened) {
+    setReopened(reopenBoardId)
+    const target = reopenBoardId && boards.find((b) => b.id === reopenBoardId)
+    if (target) setModal(target)
+  }
+  useEffect(() => {
+    if (reopenBoardId) onReopened?.()
+  }, [reopenBoardId, onReopened])
+
+  function makeIdea(board, items) {
+    saveBoard(board)
+    onMakeIdea(board, items)
   }
 
   function deleteBoard(id) {
@@ -306,8 +461,12 @@ export default function BoardsSection({ boards, setBoards, ideas, artists, favou
           onClose={() => setModal(null)}
           onSave={saveBoard}
           onDelete={deleteBoard}
+          onMakeIdea={onMakeIdea ? makeIdea : undefined}
           ideas={ideas}
           artists={artists}
+          saved={saved}
+          favourites={favourites}
+          wallItems={wallItems}
         />
       )}
 
