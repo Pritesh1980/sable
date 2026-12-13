@@ -1,5 +1,5 @@
 import { getBoardIdeas, getBoardPhotos } from './boards'
-import { refKey } from './imageRef'
+import { refIdentity, refKey } from './imageRef'
 import { isSameOrigin, resolveImageBytes, resolveImageRef } from './imageResolver'
 import { getImageNote, normalizeReferenceImages } from './planning'
 import { trimChars, trimEndChars } from './textTrim'
@@ -981,6 +981,25 @@ function formatBoardIdeaCaption(idea) {
   return idea?.placement ? `${title} · ${idea.placement}` : title
 }
 
+// Board photos that are also an idea's image (after Make idea) must not take a second slot.
+function ideaImageIdentities(boardIdeas) {
+  const identities = new Set()
+  for (const idea of boardIdeas) {
+    for (const image of normalizeReferenceImages(idea?.images)) {
+      const identity = refIdentity(image)
+      if (identity) identities.add(identity)
+    }
+  }
+  return identities
+}
+
+function boardOwnPhotoImages(board, boardIdeas) {
+  const taken = ideaImageIdentities(boardIdeas)
+  return normalizeReferenceImages(getBoardPhotos(board).map((photo) => photo.image)).filter(
+    (image) => !taken.has(refIdentity(image)),
+  )
+}
+
 function inferBoardCardPhotos(board, ideas = []) {
   const boardIdeas = getBoardIdeas({ ideaIds: board?.ideaIds || [] }, ideas)
   const eligibleNotes = []
@@ -1010,7 +1029,7 @@ function inferBoardCardPhotos(board, ideas = []) {
   // Idea photos fill the slots first; the board's own photos fill what is left (#299).
   const ideaPhotoCount = Math.min(MAX_BRIEF_CARD_PHOTOS, eligibleNotes.length)
   const photoNotes = eligibleNotes.slice(0, MAX_BRIEF_CARD_PHOTOS)
-  for (const image of normalizeReferenceImages(getBoardPhotos(board).map((photo) => photo.image))) {
+  for (const image of boardOwnPhotoImages(board, boardIdeas)) {
     if (refKey(image)) {
       if (photoNotes.length < MAX_BRIEF_CARD_PHOTOS) photoNotes.push('')
       continue
@@ -1144,7 +1163,7 @@ export async function collectBoardCardPhotos(
   }
 
   // The board's own photos come after the idea heroes, one slot each (#299).
-  const photoGroups = normalizeReferenceImages(getBoardPhotos(board).map((photo) => photo.image))
+  const photoGroups = boardOwnPhotoImages(board, boardIdeas)
     .map(toCandidate)
     .filter(Boolean)
     .map((candidate) => ({ caption: '', candidates: [candidate] }))

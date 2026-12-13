@@ -2,7 +2,6 @@ import { favouriteRef } from './favourites'
 import { refIdentity } from './imageRef'
 import { randomId } from './randomId'
 
-
 export const BLANK_BOARD = {
   name: '',
   description: '',

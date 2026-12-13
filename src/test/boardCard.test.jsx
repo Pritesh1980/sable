@@ -378,6 +378,29 @@ describe('board photos on the board card (#299)', () => {
     expect(collected.overflowCount).toBe(0)
   })
 
+  it('does not repeat a board photo that is already an idea image (Make idea)', async () => {
+    const shared = { key: 'user/boards/p1.png' }
+    const idea = { id: 'i1', title: 'Idea', images: [shared] }
+    const board = { name: 'Mix', ideaIds: ['i1'], photos: [photo(1), photo(2)] }
+    const layout = layoutBoardCard(board, [idea], { measureText: MEASURE })
+    expect(layout.photos.slots).toHaveLength(2)
+
+    registerBlobUrl('user/boards/p1.png', 'data:image/png;base64,p1')
+    registerBlobUrl('user/boards/p2.png', 'data:image/png;base64,p2')
+    const loadImage = vi.fn(async (src) => ({ src, naturalWidth: 10, naturalHeight: 10 }))
+    const collected = await collectBoardCardPhotos(board, [idea], { loadImage })
+    expect(collected.photos).toHaveLength(2)
+    expect(loadImage.mock.calls.map((c) => c[0])).toEqual(['data:image/png;base64,p1', 'data:image/png;base64,p2'])
+  })
+
+  it('counts a web photo shared by a board and its idea once in the skipped notice', () => {
+    const web = { url: 'https://example.com/a.jpg' }
+    const idea = { id: 'i1', title: 'Idea', images: [web] }
+    const board = { name: 'Mix', ideaIds: ['i1'], photos: [{ id: 'p1', image: web, addedAt: 1 }] }
+    const layout = layoutBoardCard(board, [idea], { measureText: MEASURE })
+    expect(layout.photos.skippedWebCount).toBe(1)
+  })
+
   it('collects the photos of a board with no ideas', async () => {
     registerBlobUrl('user/boards/p1.png', 'data:image/png;base64,p1')
     registerBlobUrl('user/boards/p2.png', 'data:image/png;base64,p2')
