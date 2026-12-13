@@ -6,10 +6,11 @@ import { cosineSimilarity, meanVector } from './embeddings'
 import { refIdentity } from './imageRef'
 
 // From scripts/patternEval on the local library (409 photos, Dec 2026), judged
-// by eye. At 0.86 groups read as one look (3–8 photos, few strays; 110 grouped).
-// At 0.84 more photos group but the largest groups blend broad black-and-grey
-// sleeves; at 0.82 and below they are mixed. Favourites are a narrower set than
-// the whole library, so re-run the eval on a backup before moving these.
+// by eye. At 0.86 most groups are 3–8 photos that read as one look (110
+// grouped; the largest, 17, is still mixed). At 0.84 the largest groups are
+// broad mixes (28 and 17 photos); at 0.82 broader still (39 and 31). Favourites
+// are a narrower set than the whole library, so re-run the eval on a backup
+// before moving these.
 export const PATTERN_THRESHOLDS = { broader: 0.84, default: 0.86, tighter: 0.88 }
 export const MIN_PATTERN_CANDIDATES = 6
 export const MIN_GROUP_SIZE = 3
