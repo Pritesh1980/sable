@@ -271,4 +271,14 @@ describe('FindPatterns', () => {
     fireEvent.click(photos[0])
     expect(photos[0].querySelector('svg')).toBeNull()
   })
+
+  it('keeps the Grouping control and summary when one photo can never be read', async () => {
+    indexFavs()
+    const seven = [...favs, { id: 'f6', image: { key: 'user/u1/f6.jpg' }, addedAt: 1 }]
+    setup({ favourites: seven })
+    fireEvent.click(await screen.findByRole('button', { name: 'Compare your favourites' }))
+    expect(await screen.findByText('1 photo could not be read.')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Grouping' })).toBeInTheDocument()
+    expect(screen.getByText('7 favourites · 2 patterns')).toBeInTheDocument()
+  })
 })

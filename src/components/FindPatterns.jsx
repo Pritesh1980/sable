@@ -128,7 +128,7 @@ export default function FindPatterns({ favourites, boards, ideas, artists, onKee
   const showCompare = !fewCandidates && getVec && missing > 0 && !allUnreadable && !progress
   const showTooFew = fewCandidates || (result?.tooFew && missing === 0 && !progress)
   const keptSome = kept.size > 0
-  const showGroupsView = Boolean(result) && !result.tooFew && !progress && missing === 0
+  const showGroupsView = Boolean(result) && !result.tooFew && !progress && missing - unreadable === 0
   const showControls = !fewCandidates && showGroupsView
   const preparing = progress && progress.done === 0
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
