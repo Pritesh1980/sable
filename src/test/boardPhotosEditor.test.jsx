@@ -163,11 +163,11 @@ describe('board photos editor', () => {
     expect(screen.getByText('Select photos to make an idea from them.')).toBeInTheDocument()
     const tile = screen.getByRole('button', { name: 'Select photo 1' })
     // Tapping the photo itself (the tile, not the corner circle) toggles selection.
-    fireEvent.click(tile.closest('li'))
+    fireEvent.click(tile.closest('li').querySelector('[data-photo-tap]'))
     expect(tile).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(tile.closest('li'))
+    fireEvent.click(tile.closest('li').querySelector('[data-photo-tap]'))
     expect(tile).toHaveAttribute('aria-pressed', 'false')
-    // The corner circle toggles once, not twice.
+    // The corner circle toggles too.
     fireEvent.click(tile)
     expect(tile).toHaveAttribute('aria-pressed', 'true')
     expect(screen.queryByText('Select photos to make an idea from them.')).toBeNull()

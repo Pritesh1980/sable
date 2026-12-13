@@ -69,12 +69,7 @@ function BoardPhotoTile({ photo, position, selected, inIdea, onToggle, onRemove 
   const { status } = useImageSrc(photo.image)
   const ready = status === 'ready'
   return (
-    // Tapping the photo itself selects it; the corner circle is the labelled control
-    // for keyboards and screen readers (it stops the bubble so a tap toggles once).
-    <li
-      onClick={ready ? onToggle : undefined}
-      className={`group relative aspect-square rounded-xs overflow-hidden bg-ink-muted border ${selected ? 'border-accent' : 'border-ink-border'} ${ready ? 'cursor-pointer' : ''}`}
-    >
+    <li className={`group relative aspect-square rounded-xs overflow-hidden bg-ink-muted border ${selected ? 'border-accent' : 'border-ink-border'}`}>
       {status === 'unavailable' ? (
         <OfflinePhoto className="w-full h-full" compact />
       ) : status === 'loading' ? (
@@ -82,6 +77,17 @@ function BoardPhotoTile({ photo, position, selected, inIdea, onToggle, onRemove 
       ) : (
         <ArtistImage src={photo.image} label="" className="w-full h-full object-cover" monogramClassName="text-xl" loading="lazy" />
       )}
+      {/* Tapping the photo itself selects it. The labelled corner circle below is the
+          control for keyboards and screen readers, so this one is hidden from both. */}
+      <button
+        type="button"
+        data-photo-tap
+        tabIndex={-1}
+        aria-hidden="true"
+        disabled={!ready}
+        onClick={onToggle}
+        className="absolute inset-0 w-full h-full cursor-pointer disabled:cursor-default"
+      />
       {inIdea && (
         <span className="absolute bottom-1.5 left-1.5 rounded-xs bg-ink-black/90 px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-wider text-cream-muted">
           In an idea
@@ -89,7 +95,7 @@ function BoardPhotoTile({ photo, position, selected, inIdea, onToggle, onRemove 
       )}
       <button
         type="button"
-        onClick={(e) => { e.stopPropagation(); onToggle() }}
+        onClick={onToggle}
         disabled={!ready}
         aria-pressed={selected}
         aria-label={`Select photo ${position}`}
@@ -101,7 +107,7 @@ function BoardPhotoTile({ photo, position, selected, inIdea, onToggle, onRemove 
       </button>
       <button
         type="button"
-        onClick={(e) => { e.stopPropagation(); onRemove() }}
+        onClick={onRemove}
         aria-label={`Remove photo ${position}`}
         title="Remove photo"
         className="absolute top-0 right-0 w-11 h-11 flex items-center justify-center text-accent text-xl leading-none can-hover:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 outline-hidden focus-visible:ring-2 focus-visible:ring-cream transition-opacity"
