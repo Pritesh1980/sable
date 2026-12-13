@@ -104,6 +104,8 @@ export async function buildStyleIndex(artists, { onProgress, signal } = {}) {
   if (!missing.length) return existing
 
   const embed = await getEmbedder()
+  // Stop pressed while the model was downloading: don't start on the first photo.
+  if (signal?.aborted) return existing
   for (const [id, ref] of missing) {
     if (signal?.aborted) break
     try {

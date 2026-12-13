@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { refIdentity } from '../data/imageRef'
 
 const index = new Map()
@@ -40,10 +40,10 @@ function indexFavs() {
 function setup(props = {}) {
   const onKeep = vi.fn()
   const onClose = vi.fn()
-  render(
+  const view = render(
     <FindPatterns favourites={favs} boards={[]} ideas={[]} artists={artists} onKeep={onKeep} onClose={onClose} {...props} />,
   )
-  return { onKeep, onClose }
+  return { onKeep, onClose, view }
 }
 
 beforeEach(() => {
@@ -105,9 +105,9 @@ describe('FindPatterns', () => {
     indexFavs()
     setup()
     await screen.findAllByRole('button', { name: 'Keep as board' })
-    fireEvent.click(screen.getByRole('radio', { name: 'Broader' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Broader' }))
     expect(suggestPhotoGroups.mock.lastCall[2]).toEqual({ threshold: PATTERN_THRESHOLDS.broader })
-    fireEvent.click(screen.getByRole('radio', { name: 'Tighter' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tighter' }))
     expect(suggestPhotoGroups.mock.lastCall[2]).toEqual({ threshold: PATTERN_THRESHOLDS.tighter })
   })
 
@@ -171,5 +171,104 @@ describe('FindPatterns', () => {
     await screen.findAllByRole('button', { name: 'Keep as board' })
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('shows a Kept status, then a completion message when fewer than 6 remain after a keep', async () => {
+    indexFavs()
+    const { view, onKeep } = setup()
+    const keeps = await screen.findAllByRole('button', { name: 'Keep as board' })
+    const card = keeps[0].closest('li')
+    fireEvent.change(card.querySelector('input'), { target: { value: 'Florals' } })
+    fireEvent.click(keeps[0])
+    expect(screen.getByRole('status')).toHaveTextContent('Kept “Florals” as a board.')
+    // The parent now holds the kept photos on a board, so fewer than 6 candidates remain.
+    const board = onKeep.mock.calls[0][0]
+    view.rerender(
+      <FindPatterns favourites={favs} boards={[board]} ideas={[]} artists={artists} onKeep={onKeep} onClose={() => {}} />,
+    )
+    expect(await screen.findByText('Nothing left to group: the rest of your favourites are on boards or in ideas.')).toBeInTheDocument()
+    expect(screen.queryByText(/Patterns need at least/)).toBeNull()
+  })
+
+  it('shows the plain too-few copy when nothing was kept in this visit', async () => {
+    indexFavs()
+    setup({ favourites: favs.slice(0, 5) })
+    expect(await screen.findByText(/Patterns need at least 6/)).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing left to group/)).toBeNull()
+  })
+
+  it('does not say Try Broader at Broader, and hides the zero-groups message while comparing', async () => {
+    // Six mutually unrelated favourites: no groups at any setting.
+    favs.forEach((f, i) => index.set(refIdentity(f.image), [0, 0, 0, 0, 0, 0].map((_, j) => (i === j ? 1 : 0))))
+    setup()
+    expect(await screen.findByText(/No groups of look-alikes at this setting\. Try Broader\./)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Broader' }))
+    expect(screen.getByText('No look-alike groups among these favourites yet.')).toBeInTheDocument()
+    expect(screen.queryByText(/Try Broader/)).toBeNull()
+  })
+
+  it('never shows the zero-groups message under the Compare prompt or progress', async () => {
+    setup()
+    await screen.findByRole('button', { name: 'Compare your favourites' })
+    expect(screen.queryByText(/look-alike/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Broader' })).toBeNull()
+  })
+
+  it('says what Compare does, using the exact copy', async () => {
+    setup()
+    expect(await screen.findByText('Compare 6 favourites on this phone to group photos that look alike. Nothing is uploaded; the first time downloads the image model, which takes a moment.')).toBeInTheDocument()
+  })
+
+  it('shows Preparing the image model until the first photo completes', async () => {
+    let report
+    let finish
+    buildStyleIndex.mockImplementationOnce(async (_s, { onProgress }) => {
+      report = onProgress
+      onProgress({ done: 0, total: 6 })
+      await new Promise((resolve) => { finish = resolve })
+    })
+    setup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Compare your favourites' }))
+    expect(await screen.findByText('Preparing the image model (first time only)…')).toBeInTheDocument()
+    expect(screen.queryByText(/Comparing photos/)).toBeNull()
+    act(() => report({ done: 1, total: 6 }))
+    expect(await screen.findByText('Comparing photos: 1 of 6')).toBeInTheDocument()
+    expect(screen.queryByText(/Preparing the image model/)).toBeNull()
+    finish()
+  })
+
+  it('offers no second Compare when every missing photo was unreadable', async () => {
+    buildStyleIndex.mockImplementationOnce(async () => {})
+    setup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Compare your favourites' }))
+    expect(await screen.findByText('6 photos could not be read.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Compare your favourites' })).toBeNull()
+    expect(screen.queryByText(/Compare 6 favourites/)).toBeNull()
+  })
+
+  it('has a labelled Grouping toggle group with a summary line, shown only once groups exist', async () => {
+    indexFavs()
+    setup()
+    await screen.findAllByRole('button', { name: 'Keep as board' })
+    const group = screen.getByRole('group', { name: 'Grouping' })
+    expect(group).toBeInTheDocument()
+    expect(screen.getByText('Grouping')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Default' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Tighter' }))
+    expect(screen.getByRole('button', { name: 'Tighter' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Default' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByText('6 favourites · 2 patterns')).toBeInTheDocument()
+  })
+
+  it('hints how to leave a photo out and marks ticked photos with a visible tick', async () => {
+    indexFavs()
+    setup()
+    const keeps = await screen.findAllByRole('button', { name: 'Keep as board' })
+    const card = keeps[0].closest('li')
+    expect(card).toHaveTextContent('Tap a photo to leave it out.')
+    const photos = card.querySelectorAll('button[aria-pressed]')
+    expect(photos[0].querySelector('svg')).not.toBeNull()
+    fireEvent.click(photos[0])
+    expect(photos[0].querySelector('svg')).toBeNull()
   })
 })

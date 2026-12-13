@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Check } from 'lucide-react'
 import RefImage from './RefImage'
 import useDialogFocus, { useEscapeToClose } from '../hooks/useDialogFocus'
 import usePhotoSetVectors from '../hooks/usePhotoSetVectors'
@@ -48,6 +49,7 @@ function GroupCard({ group, onKeep }) {
       <p className="text-xs font-mono text-cream-muted tracking-widest uppercase">
         {ticked.length} of {group.photos.length} photos
       </p>
+      <p className="text-xs text-cream-muted font-body">Tap a photo to leave it out.</p>
       <ul className="flex flex-wrap gap-2">
         {group.photos.map((rec, i) => {
           const on = !unticked.has(rec.id)
@@ -58,9 +60,17 @@ function GroupCard({ group, onKeep }) {
                 aria-pressed={on}
                 aria-label={`Photo ${i + 1}`}
                 onClick={() => toggle(rec.id)}
-                className={`block w-16 h-16 min-h-11 min-w-11 rounded-xs overflow-hidden border bg-ink-muted focus-visible:outline-2 focus-visible:outline-cream ${on ? 'border-cream' : 'border-ink-border opacity-40'}`}
+                className={`relative block w-18 h-18 min-h-11 min-w-11 rounded-xs overflow-hidden border bg-ink-muted focus-visible:outline-2 focus-visible:outline-cream ${on ? 'border-cream' : 'border-ink-border opacity-40'}`}
               >
                 <RefImage src={rec.image} className="w-full h-full object-cover" />
+                {on && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-cream"
+                  >
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                )}
               </button>
             </li>
           )
@@ -89,6 +99,7 @@ function GroupCard({ group, onKeep }) {
 export default function FindPatterns({ favourites, boards, ideas, artists, onKeep, onClose }) {
   const [level, setLevel] = useState('default')
   const [kept, setKept] = useState(() => new Set())
+  const [lastKept, setLastKept] = useState('')
   const focusRef = useDialogFocus(true)
   const escapeRef = useEscapeToClose(onClose)
 
@@ -108,12 +119,19 @@ export default function FindPatterns({ favourites, boards, ideas, artists, onKee
   function keep(board, key) {
     onKeep(board)
     setKept((prev) => new Set(prev).add(key))
+    setLastKept(board.name)
   }
 
   // Too few to group at all: say so up front, no model needed.
   const fewCandidates = candidates.length < MIN_PATTERN_CANDIDATES
-  const showCompare = !fewCandidates && getVec && missing > 0 && !progress
+  const allUnreadable = missing > 0 && missing === unreadable
+  const showCompare = !fewCandidates && getVec && missing > 0 && !allUnreadable && !progress
   const showTooFew = fewCandidates || (result?.tooFew && missing === 0 && !progress)
+  const keptSome = kept.size > 0
+  const showGroupsView = Boolean(result) && !result.tooFew && !progress && missing === 0
+  const showControls = !fewCandidates && showGroupsView
+  const preparing = progress && progress.done === 0
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
   return (
     <div
@@ -131,27 +149,36 @@ export default function FindPatterns({ favourites, boards, ideas, artists, onKee
           </button>
           <h2 className="font-display text-cream text-2xl">Find patterns</h2>
         </div>
-        <div role="radiogroup" aria-label="Group size" className="flex flex-wrap items-center gap-2 pt-2">
-          {LEVELS.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={level === id}
-              onClick={() => setLevel(id)}
-              className={`min-h-11 min-w-11 px-3 rounded-xs border text-sm focus-visible:outline-2 focus-visible:outline-cream ${level === id ? 'border-cream text-cream bg-ink-muted' : 'border-ink-border text-cream-muted hover:text-cream'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {showControls && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-2">
+            <span id="grouping-label" className="text-xs font-mono text-cream-muted tracking-widest uppercase">Grouping</span>
+            <div role="group" aria-labelledby="grouping-label" className="flex flex-wrap items-center gap-2">
+              {LEVELS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={level === id}
+                  onClick={() => setLevel(id)}
+                  className={`min-h-11 min-w-11 px-3 rounded-xs border text-sm focus-visible:outline-2 focus-visible:outline-cream ${level === id ? 'border-cream text-cream bg-ink-muted' : 'border-ink-border text-cream-muted hover:text-cream'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs font-mono text-cream-muted">
+              {plural(candidates.length, 'favourite')} · {plural(groups.length, 'pattern')}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 px-5 py-6 max-w-2xl mx-auto w-full space-y-4">
         {progress && (
           <div role="status" className="flex flex-wrap items-center gap-3">
             <p className="text-cream-muted text-sm font-body">
-              Comparing photos: {progress.done} of {progress.total}
+              {preparing
+                ? 'Preparing the image model (first time only)…'
+                : `Comparing photos: ${progress.done} of ${progress.total}`}
             </p>
             <button type="button" onClick={stop} className={button}>Stop</button>
           </div>
@@ -173,7 +200,7 @@ export default function FindPatterns({ favourites, boards, ideas, artists, onKee
         {showCompare && (
           <div className="space-y-2">
             <p className="text-cream-muted text-sm font-body">
-              {missing} of your favourites {missing !== 1 ? 'have' : 'has'} not been compared yet. This runs on your device.
+              Compare {missing} favourites on this phone to group photos that look alike. Nothing is uploaded; the first time downloads the image model, which takes a moment.
             </p>
             <button type="button" onClick={match} className={button}>Compare your favourites</button>
           </div>
@@ -183,15 +210,23 @@ export default function FindPatterns({ favourites, boards, ideas, artists, onKee
           <p role="status" className="text-cream-muted/80 text-sm font-body">Loading…</p>
         )}
 
+        {lastKept && (
+          <p role="status" className="text-cream text-sm font-body">Kept &ldquo;{lastKept}&rdquo; as a board.</p>
+        )}
+
         {showTooFew && (
           <p className="text-cream-muted text-sm font-body">
-            Patterns need at least {MIN_PATTERN_CANDIDATES} favourites that aren&apos;t on a board or in an idea yet.
+            {keptSome
+              ? 'Nothing left to group: the rest of your favourites are on boards or in ideas.'
+              : `Patterns need at least ${MIN_PATTERN_CANDIDATES} favourites that aren't on a board or in an idea yet.`}
           </p>
         )}
 
-        {result && !result.tooFew && groups.length === 0 && (
+        {showGroupsView && groups.length === 0 && (
           <p className="text-cream-muted text-sm font-body">
-            No groups of look-alikes at this setting. Try Broader.
+            {level === 'broader'
+              ? 'No look-alike groups among these favourites yet.'
+              : 'No groups of look-alikes at this setting. Try Broader.'}
           </p>
         )}
 
