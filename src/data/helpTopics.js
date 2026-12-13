@@ -144,7 +144,7 @@ export const HELP_GROUPS = [
         steps: [
           'Open Ideas → Boards and tap Find patterns (six or more favourites).',
           'Tap Compare your favourites; it runs on your phone.',
-          'Untick strays, name the group, then Keep as board.',
+          'Tap a photo to leave it out, name the group, then Keep as board.',
         ],
         image: 'board-editor.png',
         guide: '04-brief-and-boards.md#find-patterns',

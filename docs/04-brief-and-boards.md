@@ -145,8 +145,10 @@ Tap **+**; a board can start empty. In the board editor you can:
 
 - Give the board a **name** and **description**.
 - Add **photos** with **Add photos**, which opens your library (artists' photos, saved photos
-  and favourites). A photo already on the board is skipped. Tap **×** on a photo to take it off.
-- Tick photos and tap **Make idea** to turn them into a new idea. Save it and you return to
+  and favourites). A photo already on the board shows **On board** and can't be added twice.
+  Tap **×** on a photo to take it off.
+- Tap a photo (anywhere on it) to select it; while nothing is selected a hint reads **Select
+  photos to make an idea from them.** Tap **Make idea** to turn the selected photos into a new idea. Save it and you return to
   the board with the idea added; Cancel and no idea is added, and you're back on the board. A photo already used by an
   idea shows **In an idea**.
 - **Add ideas** from the list at the bottom; **reorder** them with the ▲ ▼ arrows; remove
@@ -166,10 +168,15 @@ can spot a theme in what you already like.
 
 - It runs on your device and nothing is uploaded. Opening it only reads photos already
   compared; if some haven't been, tap **Compare your favourites** (the first time downloads
-  the on-device model, once).
-- Each group shows its photos; untick any that don't belong, type a name under **Name this
-  pattern**, and tap **Keep as board**. The photos move onto a new board.
-- **Broader** makes bigger, looser groups; **Tighter** makes smaller, closer ones.
+  the on-device model, once, and shows **Preparing the image model** until the first photo
+  is done; **Stop** ends it).
+- Each group shows its photos with a tick on those that will be kept. **Tap a photo to leave
+  it out**, type a name under **Name this pattern**, and tap **Keep as board**. The photos move
+  onto a new board, and a line confirms it. When fewer than six are left, it says there is
+  nothing left to group.
+- **Grouping** sets the group size once groups are shown: **Broader** makes bigger, looser
+  groups; **Tighter** makes smaller, closer ones. A summary beside it reads, for example,
+  "6 favourites · 2 patterns".
 - A favourite you later unfavourite stays on the board it was kept on.
 
 ---
