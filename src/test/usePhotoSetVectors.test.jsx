@@ -86,5 +86,30 @@ describe('usePhotoSetVectors', () => {
     expect(result.current.error).toBe('')
     expect(result.current.progress).toBeNull()
     expect(result.current.missing).toBe(1)
+    expect(result.current.unreadable).toBe(0)
+  })
+
+  it('aborts a running build when unmounted', async () => {
+    let seen
+    buildStyleIndex.mockImplementationOnce(async (sources, { signal }) => {
+      seen = signal
+      await new Promise((resolve) => signal.addEventListener('abort', resolve))
+    })
+    const { result, unmount } = renderHook(() => usePhotoSetVectors(artists, refs, POOL))
+    await waitFor(() => expect(result.current.getVec).not.toBeNull())
+    act(() => { result.current.match() })
+    await waitFor(() => expect(seen).toBeDefined())
+    unmount()
+    expect(seen.aborted).toBe(true)
+  })
+
+  it('requireArtistIndex: false gives getVec once read, with no artist vector', async () => {
+    index.clear()
+    const { result } = renderHook(() => usePhotoSetVectors(artists, refs, POOL, { requireArtistIndex: false }))
+    await waitFor(() => expect(result.current.getVec).not.toBeNull())
+    expect(result.current.missing).toBe(2)
+    const def = renderHook(() => usePhotoSetVectors(artists, refs, POOL))
+    await act(async () => { await Promise.resolve() })
+    expect(def.result.current.getVec).toBeNull()
   })
 })

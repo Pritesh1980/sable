@@ -97,7 +97,7 @@ export default function FindPatterns({ favourites, boards, ideas, artists, onKee
     [favourites, boards, ideas],
   )
   const refs = useMemo(() => candidates.map((rec) => rec.image), [candidates])
-  const { getVec, missing, unreadable, progress, error, match, stop } = usePhotoSetVectors(artists, refs, POOL_ID)
+  const { getVec, missing, unreadable, progress, error, match, stop } = usePhotoSetVectors(artists, refs, POOL_ID, { requireArtistIndex: false })
 
   const result = useMemo(
     () => (getVec ? suggestPhotoGroups(candidates, getVec, { threshold: PATTERN_THRESHOLDS[level] }) : null),
@@ -110,8 +110,10 @@ export default function FindPatterns({ favourites, boards, ideas, artists, onKee
     setKept((prev) => new Set(prev).add(key))
   }
 
-  const showCompare = getVec && missing > 0 && !progress
-  const showTooFew = result?.tooFew && missing === 0 && !progress
+  // Too few to group at all: say so up front, no model needed.
+  const fewCandidates = candidates.length < MIN_PATTERN_CANDIDATES
+  const showCompare = !fewCandidates && getVec && missing > 0 && !progress
+  const showTooFew = fewCandidates || (result?.tooFew && missing === 0 && !progress)
 
   return (
     <div
@@ -177,10 +179,8 @@ export default function FindPatterns({ favourites, boards, ideas, artists, onKee
           </div>
         )}
 
-        {!getVec && !progress && (
-          <p className="text-cream-muted text-sm font-body">
-            Index your artists&apos; photos first, then come back to compare your favourites.
-          </p>
+        {!fewCandidates && !getVec && !progress && (
+          <p role="status" className="text-cream-muted/80 text-sm font-body">Loading…</p>
         )}
 
         {showTooFew && (

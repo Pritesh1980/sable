@@ -87,10 +87,16 @@ describe('FindPatterns', () => {
     fireEvent.click(keeps[0])
     expect(onKeep).toHaveBeenCalledTimes(1)
     const board = onKeep.mock.calls[0][0]
-    expect(board.name).toBe('Florals')
+    const group = suggestPhotoGroups.mock.results.at(-1).value.groups[0].photos
+    expect(group).toHaveLength(3)
+    expect(board.photos.map((p) => p.image)).toEqual([group[1].image, group[2].image])
+    expect(board.photos.map((p) => p.image)).not.toContainEqual(group[0].image)
+    for (const p of board.photos) {
+      expect(p.id).toBeTruthy()
+      expect(p.image.key).toMatch(/^user\/u1\//)
+    }
+    expect(board).toMatchObject({ name: 'Florals', description: '', cover: '', ideaIds: [] })
     expect(board.id).toBeTruthy()
-    expect(board.ideaIds).toEqual([])
-    expect(board.photos).toHaveLength(2)
     // that group's card is gone
     expect(screen.getAllByRole('button', { name: 'Keep as board' })).toHaveLength(1)
   })
@@ -131,6 +137,32 @@ describe('FindPatterns', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('opens with no artist vectors indexed and still offers Compare', async () => {
+    index.clear()
+    setup()
+    expect(await screen.findByRole('button', { name: 'Compare your favourites' })).toBeInTheDocument()
+    expect(screen.queryByText(/index your artists/i)).toBeNull()
+  })
+
+  it('says too few straight away with fewer than 6 candidates, with no Compare and no build', async () => {
+    index.clear()
+    setup({ favourites: favs.slice(0, 5) })
+    expect(await screen.findByText(/Patterns need at least 6 favourites that aren.t on a board or in an idea yet\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Compare your favourites' })).toBeNull()
+    expect(buildStyleIndex).not.toHaveBeenCalled()
+  })
+
+  it('does not call stopped photos unreadable', async () => {
+    buildStyleIndex.mockImplementationOnce(async (_s, { signal }) => {
+      await new Promise((resolve) => signal.addEventListener('abort', resolve))
+    })
+    setup()
+    fireEvent.click(await screen.findByRole('button', { name: 'Compare your favourites' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull())
+    expect(screen.queryByText(/could not be read/)).toBeNull()
   })
 
   it('closes on Escape', async () => {

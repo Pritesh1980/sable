@@ -26,7 +26,10 @@ function compareIds(a, b) {
   return 0
 }
 
-export default function usePhotoSetVectors(artists, refs, poolId) {
+// `requireArtistIndex` (default true) keeps Plan and Brief ranking by tags until an
+// artist photo is indexed. Find patterns compares favourites with each other and
+// passes false, so `getVec` is ready as soon as the index has been read.
+export default function usePhotoSetVectors(artists, refs, poolId, { requireArtistIndex = true } = {}) {
   const source = useMemo(() => [...artists, { id: poolId, images: refs }], [artists, refs, poolId])
   const sourceKey = useMemo(() => {
     const ids = new Set()
@@ -59,6 +62,7 @@ export default function usePhotoSetVectors(artists, refs, poolId) {
     aliveRef.current = true
     return () => {
       aliveRef.current = false
+      abortRef.current?.abort()
     }
   }, [])
 
@@ -85,7 +89,7 @@ export default function usePhotoSetVectors(artists, refs, poolId) {
   const artistIndexed = vectors
     ? artists.some((artist) => (artist.images || []).some((image) => vectors.has(refIdentity(image))))
     : false
-  const getVec = useMemo(() => (vectors && artistIndexed ? vectorLookup(vectors) : null), [vectors, artistIndexed])
+  const getVec = useMemo(() => (vectors && (artistIndexed || !requireArtistIndex) ? vectorLookup(vectors) : null), [vectors, artistIndexed, requireArtistIndex])
   const unindexed = getVec ? refs.filter((image) => !getVec(image)) : []
   const unreadable = unindexed.filter((image) => tried.has(refIdentity(image))).length
 
@@ -111,7 +115,8 @@ export default function usePhotoSetVectors(artists, refs, poolId) {
       const next = await loadVectors(latestSourceRef.current)
       if (aliveRef.current) {
         if (loadEpochRef.current === epoch) setVectors(next)
-        setTried((prev) => new Set([...prev, ...targets.map(refIdentity).filter(Boolean)]))
+        // A stopped run never attempted the rest, so they are not unreadable.
+        if (!controller.signal.aborted) setTried((prev) => new Set([...prev, ...targets.map(refIdentity).filter(Boolean)]))
       }
     } catch (e) {
       console.error('[tattoo] photo-set index failed:', e)
