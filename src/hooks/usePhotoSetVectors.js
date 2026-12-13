@@ -48,6 +48,7 @@ export default function usePhotoSetVectors(artists, refs, poolId) {
   const [vectors, setVectors] = useState(null)
   const [progress, setProgress] = useState(null)
   const [error, setError] = useState('')
+  const abortRef = useRef(null)
   const [tried, setTried] = useState(() => new Set())
 
   useEffect(() => {
@@ -94,8 +95,11 @@ export default function usePhotoSetVectors(artists, refs, poolId) {
       setError('')
       setProgress({ done: 0, total: targets.length })
     }
+    const controller = new AbortController()
+    abortRef.current = controller
     try {
       await buildStyleIndex([{ id: poolId, images: targets }], {
+        signal: controller.signal,
         onProgress: (p) => {
           if (aliveRef.current) setProgress(p)
         },
@@ -115,7 +119,13 @@ export default function usePhotoSetVectors(artists, refs, poolId) {
         setError('Could not compare the photos. Check your connection and try again.')
       }
     }
+    if (abortRef.current === controller) abortRef.current = null
     if (aliveRef.current) setProgress(null)
+  }
+
+  // Ends a running match() after the photo in flight; what is embedded stays.
+  function stop() {
+    abortRef.current?.abort()
   }
 
   return {
@@ -125,5 +135,6 @@ export default function usePhotoSetVectors(artists, refs, poolId) {
     progress,
     error: refs.length > 0 ? error : '',
     match,
+    stop,
   }
 }

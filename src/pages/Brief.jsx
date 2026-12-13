@@ -982,7 +982,7 @@ export default function Brief({ ideas, setIdeas, artists, saved = [], favourites
           setBoards={setBoards}
           ideas={ideas}
           artists={artists}
-          onGoToIdeas={() => setTab('ideas')}
+          favourites={favourites}
         />
       ) : (
       <>

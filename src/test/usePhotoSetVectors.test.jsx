@@ -68,4 +68,23 @@ describe('usePhotoSetVectors', () => {
     expect(result.current.getVec).not.toBeNull()
     expect(result.current.getVec('/a1.jpg')).toEqual([0, 1, 0])
   })
+
+  it('stop() ends a running match without an error and keeps what was embedded', async () => {
+    buildStyleIndex.mockImplementationOnce(async (sources, { signal }) => {
+      index.set('key:user/u1/f1.jpg', [1, 0, 0])
+      await new Promise((resolve) => signal.addEventListener('abort', resolve))
+    })
+    const { result } = renderHook(() => usePhotoSetVectors(artists, refs, POOL))
+    await waitFor(() => expect(result.current.getVec).not.toBeNull())
+    let running
+    act(() => { running = result.current.match() })
+    await waitFor(() => expect(result.current.progress).not.toBeNull())
+    await act(async () => {
+      result.current.stop()
+      await running
+    })
+    expect(result.current.error).toBe('')
+    expect(result.current.progress).toBeNull()
+    expect(result.current.missing).toBe(1)
+  })
 })

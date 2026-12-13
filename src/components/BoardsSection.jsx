@@ -12,6 +12,10 @@ import {
 import { exportBoardCardImage } from '../data/briefCard'
 import { buildBoardBrief } from '../data/export'
 import { useFocusOnOpen } from '../hooks/useDialogFocus'
+import useOverlayParam from '../hooks/useOverlayParam'
+import FindPatterns from './FindPatterns'
+import { MIN_PATTERN_CANDIDATES } from '../data/photoPatterns'
+import { randomId } from '../data/randomId'
 
 function BoardCard({ board, ideas, onOpen }) {
   const cover = getBoardCover(board, ideas)
@@ -240,8 +244,9 @@ function BoardModal({ board, onClose, onSave, onDelete, ideas, artists }) {
 
 // The Boards tab of the Ideas page. Boards stay their own synced collection
 // (tattoo_boards) — only the UI lives here now.
-export default function BoardsSection({ boards, setBoards, ideas, artists, onGoToIdeas }) {
+export default function BoardsSection({ boards, setBoards, ideas, artists, favourites = [] }) {
   const [modal, setModal] = useState(null)
+  const patterns = useOverlayParam('patterns')
 
   function saveBoard(board) {
     setBoards((prev) => {
@@ -257,36 +262,34 @@ export default function BoardsSection({ boards, setBoards, ideas, artists, onGoT
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <p className="text-xs font-mono text-cream-muted/90 tracking-widest uppercase">
-          Boards group related ideas
+          Boards group related photos and ideas
         </p>
-        <button
-          onClick={() => setModal({ ...BLANK_BOARD })}
-          disabled={ideas.length === 0}
-          className="w-10 h-10 rounded-full border border-ink-border text-cream-muted hover:text-cream hover:border-cream-muted/50 transition-colors flex items-center justify-center text-xl disabled:opacity-30 disabled:cursor-not-allowed"
-          title={ideas.length === 0 ? 'Add ideas first' : 'New board'}
-          aria-label={ideas.length === 0 ? 'New board (add ideas first)' : 'New board'}
-        >
-          +
-        </button>
-      </div>
-
-      {ideas.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 text-center">
-          <span className="text-5xl mb-4 opacity-10">▦</span>
-          <p className="text-cream-muted/90 font-body text-sm max-w-prose">A board groups ideas that belong together, such as the pieces of one sleeve, so you can share them with an artist as a single brief.</p>
+        <div className="flex items-center gap-2">
+          {favourites.length >= MIN_PATTERN_CANDIDATES && (
+            <button
+              onClick={() => patterns.open('1')}
+              className="min-h-11 px-3 rounded-xs border border-ink-border text-cream-muted hover:text-cream hover:border-cream-muted/50 transition-colors text-sm"
+            >
+              Find patterns
+            </button>
+          )}
           <button
-            onClick={onGoToIdeas}
-            className="text-accent hover:text-accent-hover font-body text-xs mt-1 underline underline-offset-4"
+            onClick={() => setModal({ ...BLANK_BOARD })}
+            className="w-11 h-11 rounded-full border border-ink-border text-cream-muted hover:text-cream hover:border-cream-muted/50 transition-colors flex items-center justify-center text-xl"
+            title="New board"
+            aria-label="New board"
           >
-            Write an idea first
+            +
           </button>
         </div>
-      ) : boards.length === 0 ? (
+      </div>
+
+      {boards.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 text-center">
           <span className="text-5xl mb-4 opacity-10">▦</span>
-          <p className="text-cream-muted/90 font-body text-sm max-w-prose">A board groups ideas that belong together, such as the pieces of one sleeve, so you can share them with an artist as a single brief.</p>
+          <p className="text-cream-muted/90 font-body text-sm max-w-prose">A board collects photos and ideas that belong together.</p>
           <p className="text-cream-muted/90 font-body text-xs mt-2">Tap + to make your first board.</p>
         </div>
       ) : (
@@ -305,6 +308,17 @@ export default function BoardsSection({ boards, setBoards, ideas, artists, onGoT
           onDelete={deleteBoard}
           ideas={ideas}
           artists={artists}
+        />
+      )}
+
+      {patterns.value != null && (
+        <FindPatterns
+          favourites={favourites}
+          boards={boards}
+          ideas={ideas}
+          artists={artists}
+          onKeep={(board) => setBoards((prev) => [...prev, { ...board, id: board.id || randomId() }])}
+          onClose={patterns.close}
         />
       )}
     </div>

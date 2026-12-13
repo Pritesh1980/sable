@@ -47,7 +47,7 @@ describe('empty pages (#220, group C)', () => {
 
     it('defines a board on the empty Boards tab', () => {
       wrap(<Brief ideas={[]} setIdeas={vi.fn()} artists={[]} boards={[]} setBoards={vi.fn()} />, '/brief?tab=boards')
-      expect(screen.getByText(/a board groups ideas/i)).toBeInTheDocument()
+      expect(screen.getByText(/a board collects photos and ideas/i)).toBeInTheDocument()
     })
   })
 
