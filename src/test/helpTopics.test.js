@@ -36,7 +36,7 @@ describe('Help topics', () => {
 
   it('keeps the whole page short', () => {
     const total = topics.reduce((sum, t) => sum + words(t.question) + t.steps.reduce((s, step) => s + words(step), 0), 0)
-    expect(total).toBeLessThan(1100)
+    expect(total).toBeLessThan(1050)
   })
 
   it('links every topic to a real heading in the full guide', () => {

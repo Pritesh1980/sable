@@ -147,7 +147,7 @@ Tap **+**; a board can start empty. In the board editor you can:
 - Add **photos** with **Add photos**, which opens your library (artists' photos, saved photos
   and favourites). A photo already on the board is skipped. Tap **×** on a photo to take it off.
 - Tick photos and tap **Make idea** to turn them into a new idea. Save it and you return to
-  the board with the idea added; cancel and nothing changes. A photo already used by an
+  the board with the idea added; Cancel and no idea is added, and you're back on the board. A photo already used by an
   idea shows **In an idea**.
 - **Add ideas** from the list at the bottom; **reorder** them with the ▲ ▼ arrows; remove
   one with **×**.
@@ -160,8 +160,9 @@ Tap **+**; a board can start empty. In the board editor you can:
 
 ### Find patterns
 
-With six or more favourites that aren't on a board or in an idea yet, **Find patterns** appears
-beside **+**. It groups look-alike favourites so you can spot a theme in what you already like.
+Once you have six or more favourites, **Find patterns** appears beside **+**. It groups
+look-alike favourites that aren't on a board or in an idea yet (it needs six of those) so you
+can spot a theme in what you already like.
 
 - It runs on your device and nothing is uploaded. Opening it only reads photos already
   compared; if some haven't been, tap **Compare your favourites** (the first time downloads

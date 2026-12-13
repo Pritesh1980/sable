@@ -142,9 +142,9 @@ export const HELP_GROUPS = [
         id: 'patterns',
         question: 'How do I find patterns in my favourites?',
         steps: [
-          'Ideas → Boards → Find patterns, once six favourites sit on no board or idea.',
-          'Compare your favourites runs on your device.',
-          'Name a group, then Keep as board. Broader or Tighter sets how alike photos must be.',
+          'Open Ideas → Boards and tap Find patterns (six or more favourites).',
+          'Tap Compare your favourites; it runs on your phone.',
+          'Untick strays, name the group, then Keep as board.',
         ],
         image: 'board-editor.png',
         guide: '04-brief-and-boards.md#find-patterns',
