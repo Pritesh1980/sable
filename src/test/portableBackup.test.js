@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createPortableBackup, requestPortableExport } from '../data/portableBackup'
-import { parseBackup } from '../data/export'
+import { parseBackup, restoreBackupImages } from '../data/export'
+import { isFavourite } from '../data/favourites'
 import { readBackupStatus } from '../data/backupStatus'
 import { clearBlobUrls, registerBlobUrl } from '../data/blobUrls'
 import { putStagedBytes, markDeviceCopy } from '../data/stagedImageStore'
@@ -142,4 +143,31 @@ it('materializes a superseded signed display URL through its session key, then f
   expect(backup.externalImageReferences).not.toContain(stale)
   clearBlobUrls()
   await expect(createPortableBackup(data, { ownerId: 'A', blobs })).rejects.toThrow(/canonical key|signed/i)
+})
+
+it('embeds board photos so a portable export restores them, like favourites', async () => {
+  const bytes = 'data:image/jpeg;base64,aW1hZ2U='
+  const backup = await createPortableBackup({
+    boards: [{ id: 'b', cover: '', ideaIds: [], photos: [
+      { id: 'p1', image: { key: 'user/A/boards/b/1.jpg' }, addedAt: 1 },
+      { id: 'p2', image: null, addedAt: 2 },
+    ] }],
+    favourites: [{ id: 'f', image: { key: 'user/A/saved/s/1.jpg' }, addedAt: 3 }],
+  }, { ownerId: 'A', blobs: { getUrl: async () => bytes } })
+  expect(backup.data.boards[0].photos[0]).toMatchObject({ id: 'p1', image: { url: bytes }, addedAt: 1 })
+  expect(backup.data.boards[0].photos[1].image).toBeNull()
+  const restored = parseBackup(JSON.stringify(backup))
+  expect(restored.boards[0].photos[0].image).toEqual({ url: bytes })
+  expect(restored.favourites[0].image).toEqual({ url: bytes })
+  const { data, failed } = await restoreBackupImages(restored, { userId: 'u1' })
+  expect(failed).toBe(0)
+  const boardImage = data.boards[0].photos[0].image
+  expect(boardImage.key).toMatch(/^user\/u1\//)
+  expect(isFavourite(data.favourites, boardImage)).toBe(true)
+})
+
+it('leaves an old board with no photos field alone', async () => {
+  const backup = await createPortableBackup({ boards: [{ id: 'b', cover: '', ideaIds: [] }] },
+    { ownerId: 'A', blobs: { getUrl: vi.fn() } })
+  expect(backup.data.boards[0].photos).toBeUndefined()
 })

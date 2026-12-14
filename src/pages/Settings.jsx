@@ -148,6 +148,7 @@ export default function Settings({ artists, setArtists, ideas, setIdeas, boards,
         concepts={concepts}
         saved={saved}
         favourites={favourites}
+        boards={boards}
       />
 
       {/* Appearance (#220): these were unlabelled chips at the end of the nav. */}

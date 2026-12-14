@@ -139,6 +139,17 @@ export const HELP_GROUPS = [
         guide: '04-brief-and-boards.md#create-or-edit-an-idea',
       },
       {
+        id: 'patterns',
+        question: 'How do I find patterns in my favourites?',
+        steps: [
+          'Open Ideas → Boards and tap Find patterns (six or more favourites).',
+          'Tap Compare your favourites; it runs on your phone.',
+          'Tap a photo to leave it out, name the group, then Keep as board.',
+        ],
+        image: 'board-editor.png',
+        guide: '04-brief-and-boards.md#find-patterns',
+      },
+      {
         id: 'plan',
         question: 'Which artist should do my idea?',
         steps: [

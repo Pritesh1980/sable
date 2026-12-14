@@ -140,6 +140,11 @@ export async function createPortableBackup(data, { ownerId, blobs, fetchImpl = g
   }
   for (const board of backup.data.boards) {
     if (board.cover) board.cover = await image(board.cover)
+    if (Array.isArray(board.photos)) {
+      for (const photo of board.photos) {
+        if (photo?.image != null) photo.image = { url: await image(photo.image) }
+      }
+    }
   }
   async function conceptImage(item) {
     const source = item.imageUrl || item.unresolvedImageKey

@@ -33,6 +33,31 @@ describe('styleIndex', () => {
     expect(progress).toHaveBeenLastCalledWith({ done: 3, total: 3 })
   })
 
+  it('stops between photos when its signal is aborted, keeping what was embedded', async () => {
+    const controller = new AbortController()
+    getEmbedder.mockResolvedValueOnce(async (src) => {
+      controller.abort()
+      return src.includes('a') ? [1, 0] : [0, 1]
+    })
+    await expect(buildStyleIndex(artists, { signal: controller.signal })).resolves.toBeDefined()
+    const vectors = await loadVectors(artists)
+    expect(vectors.size).toBe(1)
+  })
+
+  it('does not embed anything when stopped while the model was loading', async () => {
+    const controller = new AbortController()
+    const embed = vi.fn(async () => [1, 0])
+    getEmbedder.mockImplementationOnce(async () => {
+      controller.abort()
+      return embed
+    })
+    const progress = vi.fn()
+    await buildStyleIndex(artists, { signal: controller.signal, onProgress: progress })
+    expect(embed).not.toHaveBeenCalled()
+    expect(progress).toHaveBeenCalledTimes(1)
+    expect((await loadVectors(artists)).size).toBe(0)
+  })
+
   it('is incremental: a rebuild only embeds images not already indexed', async () => {
     await buildStyleIndex(artists)
     const embedCalls = []

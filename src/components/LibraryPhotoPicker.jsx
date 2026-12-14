@@ -13,6 +13,7 @@ export default function LibraryPhotoPicker({
   favourites = [],
   existingImages = [],
   linkedArtists = [],
+  target = 'idea',
   onAdd,
   onClose,
 }) {
@@ -41,6 +42,7 @@ export default function LibraryPhotoPicker({
     () => selectedIds.map((id) => itemById.get(id)).filter((item) => item && !item.alreadyInIdea),
     [selectedIds, itemById]
   )
+  const forBoard = target === 'board'
   const hasAnyNote = selectedItems.some((item) => Boolean(item.defaultNote))
   const linkedSet = useMemo(() => new Set(linkedArtists || []), [linkedArtists])
   const unlinkedArtists = useMemo(() => {
@@ -68,9 +70,9 @@ export default function LibraryPhotoPicker({
     onAdd({
       images: selectedItems.map((item) => ({
         ...item.ref,
-        note: includeNotes ? item.defaultNote : '',
+        note: includeNotes && !forBoard ? item.defaultNote : '',
       })),
-      artistIds: linkArtists ? unlinkedArtistIds : [],
+      artistIds: linkArtists && !forBoard ? unlinkedArtistIds : [],
     })
   }
 
@@ -139,7 +141,9 @@ export default function LibraryPhotoPicker({
                 const baseLabel = item.savedId
                   ? `Saved photo ${item.photoNumber}${item.note ? `: ${item.note}` : ''}`
                   : `Photo ${item.photoNumber} by ${caption}`
-                const tileLabel = item.alreadyInIdea ? `${baseLabel}, already in this idea` : baseLabel
+                const tileLabel = item.alreadyInIdea
+                  ? `${baseLabel}, already ${forBoard ? 'on this board' : 'in this idea'}`
+                  : baseLabel
 
                 return (
                   <button
@@ -173,7 +177,7 @@ export default function LibraryPhotoPicker({
                       )}
                       {item.alreadyInIdea ? (
                         <span className="absolute right-1.5 top-1.5 rounded-xs bg-ink-black/90 px-2 py-0.5 font-mono text-[0.625rem] uppercase tracking-wider text-cream-muted">
-                          In idea
+                          {forBoard ? 'On board' : 'In idea'}
                         </span>
                       ) : isSelected ? (
                         <span className="absolute right-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1.5 font-mono text-xs text-cream">
@@ -193,7 +197,7 @@ export default function LibraryPhotoPicker({
         </div>
 
         <footer className="shrink-0 space-y-2 border-t border-ink-border px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          {selectedItems.length > 0 && hasAnyNote && (
+          {!forBoard && selectedItems.length > 0 && hasAnyNote && (
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-cream">
               <input
                 type="checkbox"
@@ -204,7 +208,7 @@ export default function LibraryPhotoPicker({
               <span>Add artist / photo note</span>
             </label>
           )}
-          {selectedItems.length > 0 && unlinkedArtistIds.length > 0 && (
+          {!forBoard && selectedItems.length > 0 && unlinkedArtistIds.length > 0 && (
             <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-cream">
               <input
                 type="checkbox"

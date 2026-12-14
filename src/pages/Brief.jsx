@@ -1,11 +1,11 @@
-import { useEffect, useId, useMemo, useState, useRef } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, useRef } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { backend } from '../backend'
 import { takeConceptIdeaHandoff } from '../data/conceptIdeaHandoff'
 import TagPill from '../components/TagPill'
 import Logo from '../components/Logo'
 import BoardsSection from '../components/BoardsSection'
-import { getBoardCover } from '../data/boards'
+import { getBoardCover, addIdeaToBoard } from '../data/boards'
 import ArtistImage from '../components/ArtistImage'
 import ReliefStlDrawer from '../components/ReliefStlDrawer'
 import ArmPlacementDrawer from '../components/ArmPlacementDrawer'
@@ -19,7 +19,9 @@ import BriefCardPreview from '../components/BriefCardPreview'
 import PhotoMarkupModal from '../components/PhotoMarkupModal'
 import LibraryPhotoPicker from '../components/LibraryPhotoPicker'
 import MatchIdeaPhotos from '../components/MatchIdeaPhotos'
-import { buildLibraryPhotoItems } from '../data/wallIdeas'
+import { buildLibraryPhotoItems, buildPhotosIdeaDraft } from '../data/wallIdeas'
+import { buildWallItems } from '../data/wall'
+import { randomId } from '../data/randomId'
 import {
   moveReferenceImage,
   referenceOccurrenceIdentity,
@@ -844,6 +846,11 @@ export default function Brief({ ideas, setIdeas, artists, saved = [], favourites
   const userId = useAuth()?.user?.id
   const [modal, setModal] = useState(null)
   const [statusFilter, setStatusFilter] = useState(null)
+  // Make idea from a board: the board waits here while the idea editor is open,
+  // then reopens (reopenBoardId) whether the idea was saved or cancelled.
+  const [pendingBoardId, setPendingBoardId] = useState(null)
+  const [reopenBoardId, setReopenBoardId] = useState(null)
+  const wallItems = useMemo(() => buildWallItems(artists, { saved }), [artists, saved])
   // Deep links (?tab=boards) land on the Boards tab; afterwards plain state.
   const [tab, setTab] = useState(() => (searchParams.get('tab') === 'boards' ? 'boards' : 'ideas'))
 
@@ -919,6 +926,31 @@ export default function Brief({ ideas, setIdeas, artists, saved = [], favourites
     setModal(null)
   }
 
+  function startBoardIdea(board, items) {
+    const draft = buildPhotosIdeaDraft(items, { id: randomId() })
+    if (!draft) return
+    setPendingBoardId(board.id)
+    setModal({ idea: draft, isNew: true })
+  }
+
+  function finishBoardIdea() {
+    setReopenBoardId(pendingBoardId)
+    setPendingBoardId(null)
+  }
+
+  function saveBoardIdea(id, record) {
+    saveIdea(id, record)
+    setBoards((prev) => prev.map((b) => (b.id === pendingBoardId ? addIdeaToBoard(b, id) : b)))
+    finishBoardIdea()
+  }
+
+  function closeIdeaModal() {
+    setModal(null)
+    if (pendingBoardId) finishBoardIdea()
+  }
+
+  const clearReopen = useCallback(() => setReopenBoardId(null), [])
+
   function deleteIdea(id) {
     setIdeas((prev) => prev.filter((i) => i.id !== id))
   }
@@ -982,7 +1014,12 @@ export default function Brief({ ideas, setIdeas, artists, saved = [], favourites
           setBoards={setBoards}
           ideas={ideas}
           artists={artists}
-          onGoToIdeas={() => setTab('ideas')}
+          favourites={favourites}
+          saved={saved}
+          wallItems={wallItems}
+          onMakeIdea={startBoardIdea}
+          reopenBoardId={reopenBoardId}
+          onReopened={clearReopen}
         />
       ) : (
       <>
@@ -1044,8 +1081,8 @@ export default function Brief({ ideas, setIdeas, artists, saved = [], favourites
           key={modal.idea.id || 'new'}
           idea={modal.idea}
           isNew={modal.isNew}
-          onClose={() => setModal(null)}
-          onSave={saveIdea}
+          onClose={closeIdeaModal}
+          onSave={pendingBoardId ? saveBoardIdea : saveIdea}
           onRestoreImages={restoreIdeaImages}
           onDelete={deleteIdea}
           artists={artists}

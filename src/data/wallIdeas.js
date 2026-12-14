@@ -1,4 +1,5 @@
 import { STYLE_TAGS } from './artists'
+import { getBoardPhotos } from './boards'
 import { favouriteRef } from './favourites'
 import { refIdentity } from './imageRef'
 import { normalizeReferenceImages } from './referenceImages'
@@ -158,5 +159,56 @@ export function filterLibraryPhotoItems(items = [], { tab = 'all', query = '' } 
       item.note || '',
     ].join(' ').toLowerCase()
     return hay.includes(needle) || (handleNeedle && (item.handle || '').toLowerCase().includes(handleNeedle))
+  })
+}
+
+/**
+ * Builds one new unsaved Idea draft from several Wall-shaped photos: tags are
+ * the union of valid styles, linked artists the union of artist ids, and
+ * images are deduplicated by identity. Null when no photo can be stored.
+ */
+export function buildPhotosIdeaDraft(items = [], { id } = {}) {
+  const tags = []
+  const linkedArtists = []
+  const images = []
+  const seen = new Set()
+  for (const item of items || []) {
+    const ref = wallIdeaImageRef(item?.image)
+    if (!ref) continue
+    const identity = refIdentity(ref)
+    if (seen.has(identity)) continue
+    seen.add(identity)
+    images.push({ ...ref, note: wallIdeaDefaultNote(item) })
+    for (const tag of item.styles || []) {
+      if (STYLE_TAGS.includes(tag) && !tags.includes(tag)) tags.push(tag)
+    }
+    if (item.artistId && !linkedArtists.includes(item.artistId)) linkedArtists.push(item.artistId)
+  }
+  if (!images.length) return null
+  return {
+    ...(id ? { id } : {}),
+    title: '',
+    description: '',
+    status: 'idea',
+    placement: '',
+    tags,
+    linkedArtists,
+    images,
+  }
+}
+
+/**
+ * Maps each photo on a Board to the Wall item with the same identity, or to a
+ * bare `{ image, styles: [], artistId: null }` when it has left the Wall.
+ */
+export function boardPhotoItems(board, wallItems = []) {
+  const byIdentity = new Map()
+  for (const item of wallItems || []) {
+    const identity = canonicalIdentity(item?.image)
+    if (identity && !byIdentity.has(identity)) byIdentity.set(identity, item)
+  }
+  return getBoardPhotos(board).map((photo) => {
+    const match = byIdentity.get(canonicalIdentity(photo.image))
+    return match || { image: photo.image, styles: [], artistId: null }
   })
 }

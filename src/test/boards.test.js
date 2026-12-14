@@ -6,7 +6,12 @@ import {
   moveIdeaInBoard,
   getBoardIdeas,
   getBoardCover,
+  getBoardPhotos,
+  addPhotosToBoard,
+  removePhotoFromBoard,
+  boardPhotoIdentities,
 } from '../data/boards'
+import { refIdentity } from '../data/imageRef'
 
 describe('BLANK_BOARD', () => {
   it('has name, description, ideaIds, cover fields', () => {
@@ -124,5 +129,50 @@ describe('getBoardCover', () => {
 
   it('returns empty string for empty board', () => {
     expect(getBoardCover({ cover: '', ideaIds: [] }, ideas)).toBe('')
+  })
+})
+
+describe('board photos', () => {
+  const A = { key: 'user/u/a.jpg' }
+  const B = { key: 'user/u/b.jpg' }
+
+  it('BLANK_BOARD starts with no photos', () => {
+    expect(BLANK_BOARD.photos).toEqual([])
+  })
+
+  it('getBoardPhotos is [] when the field is missing', () => {
+    expect(getBoardPhotos({ ideaIds: [] })).toEqual([])
+  })
+
+  it('addPhotosToBoard stores refs, dedupes, and skips unstorable', () => {
+    const b = addPhotosToBoard({ ideaIds: [] }, [A, { key: 'user/u/a.jpg' }, 'blob:x'], 123)
+    expect(b.photos).toHaveLength(1)
+    expect(b.photos[0].image).toEqual(A)
+    expect(typeof b.photos[0].id).toBe('string')
+    expect(b.photos[0].addedAt).toBe(123)
+    expect(addPhotosToBoard(b, [A], 456).photos).toHaveLength(1)
+  })
+
+  it('removePhotoFromBoard removes by id only', () => {
+    const b = addPhotosToBoard({ ideaIds: [] }, [A, B], 1)
+    const out = removePhotoFromBoard(b, b.photos[0].id)
+    expect(out.photos).toHaveLength(1)
+    expect(out.photos[0].image).toEqual(B)
+  })
+
+  it('boardPhotoIdentities spans boards', () => {
+    const b1 = addPhotosToBoard({ ideaIds: [] }, [A], 1)
+    const b2 = addPhotosToBoard({ ideaIds: [] }, [B], 1)
+    const ids = boardPhotoIdentities([b1, b2, { ideaIds: [] }])
+    expect(ids.size).toBe(2)
+    expect(ids.has(refIdentity(A))).toBe(true)
+    expect(ids.has(refIdentity(B))).toBe(true)
+  })
+
+  it('getBoardCover falls back to the first photo, after idea images', () => {
+    const b = addPhotosToBoard({ ideaIds: [], cover: '' }, [A], 1)
+    expect(getBoardCover(b, [])).toEqual(A)
+    const withIdea = { ...b, ideaIds: ['i'] }
+    expect(getBoardCover(withIdea, [{ id: 'i', images: ['x.jpg'] }])).toBe('x.jpg')
   })
 })

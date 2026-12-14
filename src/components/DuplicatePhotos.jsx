@@ -8,9 +8,10 @@ import {
 // device; removes nothing unless the owner picks one copy inside one artist or
 // idea, confirms, and can undo. The rules live in src/data/duplicatePhotos.js.
 
-const KIND = { artist: 'Artist', idea: 'Idea', concept: 'Concept', variant: 'Concept variant', saved: 'Saved photo' }
+const KIND = { artist: 'Artist', idea: 'Idea', concept: 'Concept', variant: 'Concept variant', saved: 'Saved photo', board: 'Board' }
 const BLOCKED = {
   favourite: 'Favourited, so it stays. Remove the other copy instead.',
+  board: 'On a board, so it stays. Remove the other copy instead.',
   note: 'Has its own note, so it stays. Remove the other copy instead.',
   crop: 'Has its own Brief card crop, so it stays. Remove the other copy instead.',
   markup: 'Has its own markup, so it stays. Remove the other copy instead.',
@@ -88,7 +89,7 @@ function UseRow({ use, copyNumber, keepNumber, check, confirming, onAsk, onCance
   )
 }
 
-function Group({ group, favourites, confirming, setConfirming, onRemove }) {
+function Group({ group, favourites, boards, confirming, setConfirming, onRemove }) {
   const numberOf = (id) => group.copies.findIndex((c) => c.id === id) + 1
   return (
     <li aria-label={`Same photo, ${group.copies.length} copies`} className="border-t border-ink-border pt-4">
@@ -107,7 +108,7 @@ function Group({ group, favourites, confirming, setConfirming, onRemove }) {
             <p className="text-xs font-mono text-cream-muted tracking-widest uppercase">Copy {i + 1}</p>
             <ul className="space-y-2 mt-1">
               {copy.uses.map((use) => {
-                const check = removalCheck(group, copy, use, { favourites })
+                const check = removalCheck(group, copy, use, { favourites, boards })
                 const id = `${copy.id}|${use.kind}:${use.recordId}:${use.position}`
                 return (
                   <UseRow
@@ -139,7 +140,7 @@ function Group({ group, favourites, confirming, setConfirming, onRemove }) {
 }
 
 export default function DuplicatePhotos({
-  artists = [], setArtists, ideas = [], setIdeas, concepts = [], saved = [], favourites = [], readBlob,
+  artists = [], setArtists, ideas = [], setIdeas, concepts = [], saved = [], favourites = [], boards = [], readBlob,
 }) {
   const [phase, setPhase] = useState('idle') // idle | scanning | stopped | done
   const [progress, setProgress] = useState({ done: 0, total: 0 })
@@ -161,7 +162,7 @@ export default function DuplicatePhotos({
     target?.scrollIntoView?.({ block: 'nearest' })
   }, [status])
 
-  const uses = useMemo(() => collectPhotoUses({ artists, ideas, concepts, saved }), [artists, ideas, concepts, saved])
+  const uses = useMemo(() => collectPhotoUses({ artists, ideas, concepts, saved, boards }), [artists, ideas, concepts, saved, boards])
   const groups = useMemo(() => (prints ? findDuplicateGroups(uses, prints) : []), [uses, prints])
   const summary = useMemo(() => (prints ? scanSummary(uses, prints) : null), [uses, prints])
 
@@ -283,6 +284,7 @@ export default function DuplicatePhotos({
               key={group.hash}
               group={group}
               favourites={favourites}
+              boards={boards}
               confirming={confirming}
               setConfirming={setConfirming}
               onRemove={remove}

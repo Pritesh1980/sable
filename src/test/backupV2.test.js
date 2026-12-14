@@ -49,6 +49,21 @@ describe('createBackupWithImages', () => {
     expect(backup.data.artists[0].images).toEqual([{ url: dataUrlOf('AAAA'), addedAt: '2026-01-01T00:00:00Z' }])
   })
 
+  it('embeds a board photo as a data url, dropping the key, and leaves an old board alone', async () => {
+    registerBlobUrl('user/u1/saved/s/1.jpg', 'https://signed.example/a?t=1')
+    const old = { id: 'old', name: 'Old' }
+    const { backup, skipped } = await createBackupWithImages({
+      boards: [
+        { id: 'b', name: 'Moths', photos: [{ id: 'p', image: { key: 'user/u1/saved/s/1.jpg' }, addedAt: '2026-01-01T00:00:00Z' }] },
+        old,
+      ],
+    })
+    expect(skipped).toBe(0)
+    expect(backup.data.boards[0].photos).toEqual([{ id: 'p', image: { url: dataUrlOf('AAAA') }, addedAt: '2026-01-01T00:00:00Z' }])
+    expect(backup.data.boards[1]).toEqual(old)
+    expect('photos' in backup.data.boards[1]).toBe(false)
+  })
+
   it('embeds a concept image and a variant image held as bare keys', async () => {
     registerBlobUrl('user/u1/concepts/c/main.jpg', 'https://signed.example/a?t=1')
     registerBlobUrl('user/u1/concepts/c/v.jpg', 'blob:http://localhost/b')
@@ -143,6 +158,16 @@ describe('restoreBackupImages', () => {
     expect(data.ideas[0].images).toEqual([{
       key: 'user/u2/new.jpg', note: 'Shape', briefCrop: { x: 1, y: 0, zoom: 2 },
     }])
+  })
+
+  it('restores a board photo as a stored key and adds no photos to an old board', async () => {
+    const { data } = await restoreBackupImages({
+      artists: [], ideas: [], concepts: [],
+      boards: [{ id: 'b', photos: [{ id: 'p', image: { url: PNG }, addedAt: '2026-01-01T00:00:00Z' }] }, { id: 'old' }],
+    }, ctx)
+    expect(data.boards[0].photos).toEqual([{ id: 'p', image: { key: 'user/u2/new.jpg' }, addedAt: '2026-01-01T00:00:00Z' }])
+    expect(data.boards[1]).toEqual({ id: 'old' })
+    expect('photos' in data.boards[1]).toBe(false)
   })
 
   it('stages each embedded photo under the right scope: keys for ideas and concepts, the display url for artists', async () => {

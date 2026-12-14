@@ -91,8 +91,10 @@ export async function loadVectors(artists) {
 
 // Embed every not-yet-indexed photo in the collection. Incremental (existing
 // vectors are skipped) and fault-tolerant (one bad photo doesn't kill the
-// build). Returns the full identity → vector map when done.
-export async function buildStyleIndex(artists, { onProgress } = {}) {
+// build). Returns the full identity → vector map when done. An aborted
+// `signal` stops before the next photo and returns what is embedded so far,
+// without throwing: each vector is already stored.
+export async function buildStyleIndex(artists, { onProgress, signal } = {}) {
   const refs = collectRefs(artists)
   const existing = await loadVectors(artists)
   const missing = [...refs].filter(([id]) => !existing.has(id))
@@ -102,7 +104,10 @@ export async function buildStyleIndex(artists, { onProgress } = {}) {
   if (!missing.length) return existing
 
   const embed = await getEmbedder()
+  // Stop pressed while the model was downloading: don't start on the first photo.
+  if (signal?.aborted) return existing
   for (const [id, ref] of missing) {
+    if (signal?.aborted) break
     try {
       // Resolved here, not stored: a photo that can't be fetched right now is
       // skipped and picked up by a later build.

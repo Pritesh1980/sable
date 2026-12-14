@@ -288,6 +288,8 @@ determines whether a value syncs.
 | CLIP vectors | Model-keyed IndexedDB cache | No |
 | Shared screenshot awaiting intake | `sable-share-v1` Cache Storage, consumed once | No |
 
+Board photos (#299) are `{ id, image, addedAt }` stored refs on the board record in `tattoo_boards`, so a board keeps a photo even if it is later unfavourited. The JSON backup maps them like other image refs (scope `boards`), the portable backup embeds each photo's bytes (`{ url }`, like favourites) and restore stages them back into stored refs, and the duplicate-photo cleaner treats them as protected. Find patterns embeds favourites through the shared `usePhotoSetVectors` hook under the pool id `__favourite_photos__`; it reads the index on open and only a tap on Compare loads the model.
+
 Here, “sync” means the selected backend protocol. The local adapter's simulated remote
 is still on this device; only a configured remote adapter enables cross-device data.
 The eight `tattoo_*` keys above are localStorage metadata stores. Attendance overrides sync as
