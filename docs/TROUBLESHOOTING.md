@@ -84,3 +84,14 @@ way to push it there from the dev machine.
 - **Fix:** hand the files over and add them on the phone itself. Direct IP
   (`http://100.x.x.x:5173`) doesn't work either: Vite binds IPv6 only and the macOS firewall
   resets inbound connections to `node`. `tailscale serve` does work.
+
+## On the iPhone, a page is cut off on the right and the nav has lost More
+
+Safari is zoomed in, not the page too wide. iOS zooms when a text field under 16px takes
+focus and stays zoomed after it blurs; the zoomed page looks like sideways overflow, and
+the fixed nav's last button (More) falls off the edge. Emulated Chromium and WebKit can't
+show it, because Playwright doesn't zoom on focus.
+
+- **Fix:** pinch out. In code, `src/index.css` gives text fields a 16px floor on touch
+  screens (`@media (pointer: coarse)`, #303); a new field sized below `text-base` gets it
+  automatically. `e2e/inputZoom.e2e.js` guards it.
