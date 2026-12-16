@@ -152,3 +152,16 @@
     padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4rem);
   }
 }
+
+/* ── Touch: no zoom on focus (#303) ────────────────────────────────────── */
+/* iOS Safari zooms in when a text field under 16px takes focus, and stays
+   zoomed after it blurs: the page is cut off on the right and the nav loses
+   More. On touch screens, small fields get a 16px floor (1rem, so the A+
+   setting still scales it). Fields sized text-base or larger keep their own
+   size. Unlayered on purpose: it must beat Tailwind's layered text-* classes.
+   Guarded by e2e/inputZoom.e2e.js; laptops are unchanged. */
+@media (pointer: coarse) {
+  :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color']), textarea, select):not([class*='text-base'], [class*='text-lg'], [class*='xl']) {
+    font-size: max(16px, 1rem);
+  }
+}
