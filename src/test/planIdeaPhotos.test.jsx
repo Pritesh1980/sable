@@ -32,7 +32,7 @@ const { getEmbedder } = await import('../data/embedder')
 
 const artists = [
   { id: 'liner', handle: 'liner', name: 'Liner', tags: ['fine-line'], images: ['/line1.jpg', '/line2.jpg'], rank: 1 },
-  { id: 'dotty', handle: 'dotty', name: 'Dotty', tags: ['blackwork'], images: ['/line1.jpg', '/dot1.jpg'], rank: 2 },
+  { id: 'dotty', handle: 'dotty', name: 'Dotty', tags: ['blackwork', 'fine-line'], images: ['/line1.jpg', '/dot1.jpg'], rank: 2 },
   { id: 'shader', handle: 'shader', name: 'Shader', tags: ['realism'], images: ['/shade1.jpg'], rank: 3 },
 ]
 const ARTIST_VECTORS = {
@@ -68,7 +68,7 @@ describe('Plan matches Ideas by their photos (#290)', () => {
   it('ranks by tags alone, with no prompt, on a device with no style index', async () => {
     renderPlan()
     expect(names('Dot mandala')[0]).toMatch(/Liner/)
-    await waitFor(() => expect(names('Dot mandala')).toHaveLength(1))
+    await waitFor(() => expect(names('Dot mandala')).toHaveLength(2))
     expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
     expect(getEmbedder).not.toHaveBeenCalled()
   })
@@ -77,7 +77,7 @@ describe('Plan matches Ideas by their photos (#290)', () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
     renderPlan()
     const button = await screen.findByRole('button', { name: /^compare$/i })
-    expect(names('Dot mandala')).toHaveLength(1) // still tags only
+    expect(names('Dot mandala')[0]).toMatch(/Liner/) // still tags only, rank breaks the tie
     expect(getEmbedder).not.toHaveBeenCalled()
 
     fireEvent.click(button)
@@ -121,7 +121,7 @@ describe('Plan matches Ideas by their photos (#290)', () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
     renderPlan([{ ...photoIdea, images: [] }])
     await new Promise((r) => setTimeout(r, 0))
-    expect(names('Dot mandala')).toEqual([expect.stringMatching(/Liner/)])
+    expect(names('Dot mandala')).toEqual([expect.stringMatching(/Liner/), expect.stringMatching(/Dotty/)])
     expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
   })
 })

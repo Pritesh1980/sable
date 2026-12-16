@@ -36,7 +36,7 @@ const { getEmbedder } = await import('../data/embedder')
 
 const artists = [
   { id: 'liner', handle: 'liner', name: 'Liner', tags: ['fine-line'], images: ['/line1.jpg', '/line2.jpg'], rank: 1 },
-  { id: 'dotty', handle: 'dotty', name: 'Dotty', tags: ['blackwork'], images: ['/line1.jpg', '/dot1.jpg'], rank: 2 },
+  { id: 'dotty', handle: 'dotty', name: 'Dotty', tags: ['blackwork', 'fine-line'], images: ['/line1.jpg', '/dot1.jpg'], rank: 2 },
   { id: 'shader', handle: 'shader', name: 'Shader', tags: ['realism'], images: ['/shade1.jpg'], rank: 3 },
 ]
 const ARTIST_VECTORS = {
@@ -89,7 +89,7 @@ describe('Brief matches Ideas by their photos (#292)', () => {
   it('ranks by tags alone, with no prompt, on a device with no style index', async () => {
     renderBrief()
     await screen.findByDisplayValue('Dot mandala')
-    await waitFor(() => expect(suggestedNames()).toHaveLength(1))
+    await waitFor(() => expect(suggestedNames()).toHaveLength(2))
     expect(suggestedNames()[0]).toMatch(/Liner/)
     expect(screen.getByText('Ranked by shared styles, then your artist rank.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
@@ -100,8 +100,7 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
     renderBrief()
     const button = await screen.findByRole('button', { name: /^compare$/i })
-    expect(suggestedNames()).toHaveLength(1)
-    expect(suggestedNames()[0]).toMatch(/Liner/)
+    expect(suggestedNames()[0]).toMatch(/Liner/) // still tags only, rank breaks the tie
     expect(getEmbedder).not.toHaveBeenCalled()
 
     fireEvent.click(button)
@@ -193,7 +192,7 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     for (const [k, v] of Object.entries(ARTIST_VECTORS)) index.set(k, v)
     renderBrief([{ ...photoIdea, images: [] }])
     await screen.findByDisplayValue('Dot mandala')
-    await waitFor(() => expect(suggestedNames()).toEqual([expect.stringMatching(/Liner/)]))
+    await waitFor(() => expect(suggestedNames()).toEqual([expect.stringMatching(/Liner/), expect.stringMatching(/Dotty/)]))
     expect(screen.queryByRole('button', { name: /^compare$/i })).not.toBeInTheDocument()
   })
 
@@ -227,7 +226,7 @@ describe('Brief matches Ideas by their photos (#292)', () => {
     index.set('url:https://example.com/custom-dot.jpg', [1, 0, 0])
     renderBrief([{ ...photoIdea, images: [] }])
     await screen.findByDisplayValue('Dot mandala')
-    await waitFor(() => expect(suggestedNames()).toEqual([expect.stringMatching(/Liner/)]))
+    await waitFor(() => expect(suggestedNames()).toEqual([expect.stringMatching(/Liner/), expect.stringMatching(/Dotty/)]))
 
     fireEvent.change(screen.getByPlaceholderText('Paste image URL…'), { target: { value: 'https://example.com/custom-dot.jpg' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add', exact: true }))

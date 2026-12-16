@@ -7,14 +7,18 @@
 // Idea whatever CLIP's raw scale. It is added to the tag score in units of one
 // shared style (10 points): at weight w, one standard deviation of visual
 // closeness counts as w shared styles. The weight and the similarity measure
-// come from scripts/ideaMatchEval, run on the owner's own Ideas.
+// come from scripts/visualWeightEval (#295): a leave-one-out proxy over the
+// curated artist photos, where 0.5 scored best and 0.25 kept most of the gain
+// with fewer artists pushed down. The proxy is an upper bound (a held-out photo
+// looks more like its own artist than an outside reference does), so the
+// cautious end was chosen; scripts/ideaMatchEval can confirm it on real Ideas.
 //
 // Without indexed Idea photos, or with no indexed artists, every function here
 // returns exactly what the tag-only functions in planning.js return.
 import { cosineSimilarity, meanVector } from './embeddings'
 import { matchArtistsForIdea, scoreArtistForIdea, artistsForIdea } from './planning'
 
-export const VISUAL_WEIGHT = 1
+export const VISUAL_WEIGHT = 0.25
 export const VISUAL_AGGREGATE = 'centroid'
 // Whether looking further from the Idea than average costs an artist points,
 // or only looking closer earns them (the eval compares both).
