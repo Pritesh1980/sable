@@ -39,7 +39,7 @@ function MoreMenu({ onClose, copilotEnabled = false }) {
     >
       <div
         role="presentation"
-        className="absolute bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] left-4 right-4 md:bottom-auto md:left-auto md:top-[calc(var(--nav-top)+0.5rem)] md:right-6 md:w-80 max-h-[calc(100dvh-6rem)] overflow-y-auto bg-ink-card border border-ink-border rounded-xs animate-slide-up shadow-2xl shadow-black/60"
+        className="absolute bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] left-4 right-4 md:bottom-auto md:left-auto md:top-[calc(var(--nav-top)+0.5rem)] md:right-[max(1.5rem,env(safe-area-inset-right))] md:w-80 max-h-[calc(100dvh-6rem)] overflow-y-auto bg-ink-card border border-ink-border rounded-xs animate-slide-up shadow-2xl shadow-black/60"
         onClick={(e) => e.stopPropagation()}
       >
         {groups.map(({ label, links }) => (
@@ -78,7 +78,7 @@ export default function Nav({ copilotEnabled = false }) {
 
       <nav
         aria-label="Main"
-        className="fixed bottom-0 left-0 right-0 z-50 bg-ink-dark border-t border-ink-border safe-bottom md:bottom-auto md:top-0 md:h-14 md:border-t-0 md:border-b"
+        className="fixed bottom-0 left-0 right-0 z-50 bg-ink-dark border-t border-ink-border safe-x pb-[env(safe-area-inset-bottom,0px)] md:pb-0 md:bottom-auto md:top-0 md:h-14 md:border-t-0 md:border-b"
       >
         <div className="flex items-stretch md:items-center md:h-full md:gap-2 md:px-6">
           {/* The wordmark goes Home, as a logo is expected to. Hidden from the
