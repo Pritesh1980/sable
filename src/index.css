@@ -71,6 +71,10 @@
   body {
     @apply bg-ink-black text-cream font-body;
     margin: 0;
+    /* Landscape iPhone (#304): viewport-fit=cover lays the page under the
+       Dynamic Island and rounded corners. Both insets are 0 in portrait. */
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     transition: background-color 0.2s ease, color 0.2s ease;
@@ -132,6 +136,12 @@
 @layer utilities {
   .pt-safe-top {
     padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  /* Fixed layers ignore body padding, so they clear the side insets themselves. */
+  .safe-x {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
   }
 
   .safe-bottom {
