@@ -119,16 +119,6 @@ function ArtistRow({ artist, hints = NO_HINTS, onSaveImages, onUpdate, onRemove 
           <p className="font-display text-cream text-sm leading-tight">{artist.name || `@${artist.handle}`}</p>
           {artist.name && <p className="font-mono text-cream-muted/90 text-xs">@{artist.handle}</p>}
           {artist.studio && <p className="font-mono text-cream-muted/60 text-[0.6875rem] tracking-widest">{studioName(artist.studio)}</p>}
-          {/* Phones: the link lives here, so four columns fit a 320px screen. */}
-          <a
-            href={igUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="sm:hidden inline-flex items-center min-h-11 font-mono text-[0.8125rem] text-cream-muted hover:text-accent transition-colors"
-          >
-            Instagram ↗
-          </a>
           {/* #187: in the name cell, where it can wrap, so the table doesn't widen. */}
           {hints.flags.length > 0 && (
             <p className="font-mono text-[0.6875rem] text-cream-muted/90">
@@ -180,6 +170,18 @@ function ArtistRow({ artist, hints = NO_HINTS, onSaveImages, onUpdate, onRemove 
         <tr ref={expandedRowRef} className="border-b border-ink-border bg-ink-card/30">
           <td colSpan={4} className="px-4 py-4">
             <div className="space-y-4">
+
+              {/* Phones: the Instagram column is hidden so the row fits 320px;
+                  the link lives here rather than under the name, where it
+                  caught taps meant to open the row. */}
+              <a
+                href={igUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sm:hidden inline-flex items-center min-h-11 font-mono text-[0.8125rem] text-cream-muted hover:text-accent transition-colors"
+              >
+                Instagram ↗
+              </a>
 
               {/* Tags */}
               <StyleTagPicker tags={artist.tags} onToggle={toggleTag} />

@@ -183,7 +183,7 @@ artists and photos sits at the top.
 The **Add New Artist** panel inside Manage mode still works too (and also accepts URLs).
 
 Below the add-artist panel is a searchable table of every artist with their Instagram
-link (under the name on a phone) and photo count. Type in the **search** box to filter by name or handle.
+link and photo count (on a phone, the link is inside the expanded row). Type in the **search** box to filter by name or handle.
 
 ## Edit an artist
 
