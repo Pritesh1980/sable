@@ -105,6 +105,18 @@ describe('rankArtistsForIdeaPhotos', () => {
     expect(ranked[0].artist.id).toBe('dotty')
   })
 
+  // #295: the proxy eval peaked near 0.5 and was picked at the cautious end,
+  // so by default the photos reorder artists within a style rather than
+  // overruling one: a shared style beats one standard deviation of look.
+  it('keeps a shared style ahead of a closer look by default', () => {
+    const pair = [
+      { id: 'tagged', rank: 2, tags: ['fine-line'], images: ['/line1.jpg'] },
+      { id: 'looker', rank: 1, tags: ['realism'], images: ['/dot1.jpg'] },
+    ]
+    const ranked = rankArtistsForIdeaPhotos(dotIdea, pair, getVec)
+    expect(ranked.map((m) => m.artist.id)).toEqual(['tagged', 'looker'])
+  })
+
   it('defaults to the weight the eval chose', () => {
     expect(rankArtistsForIdeaPhotos(dotIdea, artists, getVec))
       .toEqual(rankArtistsForIdeaPhotos(dotIdea, artists, getVec, { weight: VISUAL_WEIGHT }))

@@ -20,7 +20,7 @@ const { getEmbedder } = await import('../data/embedder')
 
 const artists = [
   { id: 'liner', handle: 'liner', name: 'Liner', tags: ['fine-line'], images: ['/line1.jpg'], rank: 1 },
-  { id: 'dotty', handle: 'dotty', name: 'Dotty', tags: ['blackwork'], images: ['/dot1.jpg'], rank: 2 },
+  { id: 'dotty', handle: 'dotty', name: 'Dotty', tags: ['blackwork', 'fine-line'], images: ['/dot1.jpg'], rank: 2 },
   { id: 'shader', handle: 'shader', name: 'Shader', tags: ['realism'], images: ['/shade1.jpg'], rank: 3 },
 ]
 

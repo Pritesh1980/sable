@@ -637,10 +637,14 @@ uploaded to a model service to compute embeddings.
 Plan (#290) and the Ideas editor (#292) blend tag overlap with how close an Idea's reference photos sit to each
 artist's photos (`src/data/ideaMatch.js`, pure). The visual part is a z-score across the
 indexed artists, so CLIP's narrow raw range can't swamp or vanish against the tag score.
-The shipping settings (weight 1, centroid aggregation, no clamping) are provisional.
-The evaluation pipeline in `scripts/ideaMatchEval/` was checked with synthetic data;
-calibration on the owner's real Ideas is still pending
-([#295](https://github.com/Pritesh1980/sable/issues/295)). Neither opens the model on load
+The shipping settings are weight 0.25 (one standard deviation of look counts as a
+quarter of a shared style), centroid aggregation and no clamping. They come from a
+leave-one-out proxy eval over the curated artist photos (`scripts/visualWeightEval/`,
+[#295](https://github.com/Pritesh1980/sable/issues/295)): photos lifted the true
+artist's MRR from 0.53 to 0.72 with the artist's own styles on the Idea, and from 0.28
+to 0.56 with one of them. 0.5 scored slightly higher, but the proxy is an upper bound,
+since a held-out photo looks more like its own artist than an outside reference would,
+so the cautious end was chosen. `scripts/ideaMatchEval/` can confirm it on real Ideas. Neither opens the model on load
 (`useIdeaPhotoVectors` only reads the index); Idea photos are embedded under their stored key on a tap, and
 with no index or no indexed Idea photo the ranking is exactly the tag-only one.
 
