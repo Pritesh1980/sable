@@ -115,10 +115,20 @@ function ArtistRow({ artist, hints = NO_HINTS, onSaveImages, onUpdate, onRemove 
         onClick={() => setExpanded((v) => !v)}
       >
         {/* Name */}
-        <td className="py-3 pl-4 pr-2">
+        <td className="py-3 pl-4 pr-2 [overflow-wrap:anywhere]">
           <p className="font-display text-cream text-sm leading-tight">{artist.name || `@${artist.handle}`}</p>
           {artist.name && <p className="font-mono text-cream-muted/90 text-xs">@{artist.handle}</p>}
           {artist.studio && <p className="font-mono text-cream-muted/60 text-[0.6875rem] tracking-widest">{studioName(artist.studio)}</p>}
+          {/* Phones: the link lives here, so four columns fit a 320px screen. */}
+          <a
+            href={igUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="sm:hidden inline-flex items-center min-h-11 font-mono text-[0.8125rem] text-cream-muted hover:text-accent transition-colors"
+          >
+            Instagram ↗
+          </a>
           {/* #187: in the name cell, where it can wrap, so the table doesn't widen. */}
           {hints.flags.length > 0 && (
             <p className="font-mono text-[0.6875rem] text-cream-muted/90">
@@ -127,8 +137,8 @@ function ArtistRow({ artist, hints = NO_HINTS, onSaveImages, onUpdate, onRemove 
           )}
         </td>
 
-        {/* Instagram */}
-        <td className="py-3 px-2">
+        {/* Instagram (under the name on phones) */}
+        <td className="hidden sm:table-cell py-3 px-2">
           <a
             href={igUrl}
             target="_blank"
@@ -186,7 +196,7 @@ function ArtistRow({ artist, hints = NO_HINTS, onSaveImages, onUpdate, onRemove 
               <div>
                 <p className="text-[0.8125rem] font-mono text-cream-muted/90 tracking-widest uppercase mb-2">Studio</p>
                 <select
-                  className="bg-ink-muted border border-ink-border rounded-xs px-3 py-1.5 text-sm text-cream outline-hidden focus:border-cream-muted/40 font-body"
+                  className="max-w-full bg-ink-muted border border-ink-border rounded-xs px-3 py-1.5 text-sm text-cream outline-hidden focus:border-cream-muted/40 font-body"
                   value={artist.studio || ''}
                   onChange={(e) => onUpdate(artist.id, { studio: e.target.value || null })}
                 >
@@ -202,7 +212,7 @@ function ArtistRow({ artist, hints = NO_HINTS, onSaveImages, onUpdate, onRemove 
                 <p className="text-[0.8125rem] font-mono text-cream-muted/90 tracking-widest uppercase mb-2">Notes</p>
                 <div className="flex gap-2">
                   <input
-                    className="flex-1 bg-ink-muted border border-ink-border rounded-xs px-3 py-1.5 text-sm text-cream outline-hidden focus:border-cream-muted/40 font-body placeholder-cream-muted/60"
+                    className="flex-1 min-w-0 w-full bg-ink-muted border border-ink-border rounded-xs px-3 py-1.5 text-sm text-cream outline-hidden focus:border-cream-muted/40 font-body placeholder-cream-muted/60"
                     placeholder="Notes about this artist…"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
@@ -303,7 +313,7 @@ export default function ArtistTable({ artists, onSaveImages, onUpdate, onRemove 
           <thead>
             <tr className="border-b border-ink-border bg-ink-card">
               <th className="text-left py-2.5 pl-4 pr-2 text-[0.8125rem] font-mono text-cream-muted/90 tracking-widest uppercase">Artist</th>
-              <th className="text-left py-2.5 px-2 text-[0.8125rem] font-mono text-cream-muted/90 tracking-widest uppercase">Instagram</th>
+              <th className="hidden sm:table-cell text-left py-2.5 px-2 text-[0.8125rem] font-mono text-cream-muted/90 tracking-widest uppercase">Instagram</th>
               <th className="text-left py-2.5 px-2 text-[0.8125rem] font-mono text-cream-muted/90 tracking-widest uppercase">Photos</th>
               <th className="py-2.5 pr-4" />
             </tr>
