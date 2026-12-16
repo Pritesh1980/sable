@@ -38,7 +38,7 @@ export const HELP_GROUPS = [
         steps: [
           'Artists → + Add.',
           'Attach screenshots: Choose files, drop them in, or tap Paste.',
-          'Enter their Instagram handle or profile link. For tags, open Details and tap Edit styles, then save the artist.',
+          'Enter an Instagram handle or link. Add tags under Details → Edit styles, then Save.',
           'Already saved? Drag a photo onto their tile on the Wall, or paste (⌘V) while their photo is open.',
         ],
         image: 'artist-capture.png',
@@ -130,7 +130,7 @@ export const HELP_GROUPS = [
         id: 'idea',
         question: 'How do I write down a tattoo idea?',
         steps: [
-          'Ideas → +. Add a title and photos, choose an optional Placement and use Edit styles for tags, then tap Add.',
+          'Ideas → +. Add a title and photos. Choose Placement if needed and use Edit styles for tags.',
           'Tap Mark up on a photo to circle or point at details without changing the original.',
           'Matching artists (by styles, or compared photos) appear: tap to link.',
           'Preview card crops photos and toggles markup; Share as image exports the card.',
@@ -166,7 +166,7 @@ export const HELP_GROUPS = [
         question: 'How do I make an AI design?',
         steps: [
           'AI → + New concept. Or press G on an open photo to work in that artist’s style.',
-          'Describe your idea and choose an optional Placement. Pick No placement to clear it.',
+          'Describe your idea. Set Placement if needed, or choose No placement.',
           'Generate image needs your own OpenAI or Gemini key, added in AI setup.',
           'No key? Tap Copy prompt instead, run it in ChatGPT or Gemini, then paste the image back in.',
         ],
@@ -178,8 +178,8 @@ export const HELP_GROUPS = [
         question: 'How do I see a design on my arm?',
         steps: [
           'On an AI result with an image, choose View on arm in 3D. From an idea, tap On arm on a reference photo.',
-          'An idea with Forearm placement opens on the forearm.',
-          'Drag to turn the arm and pinch to resize. The size shows in centimetres.',
+          'Forearm placement opens on the forearm.',
+          'Drag to turn and pinch to resize in centimetres.',
           'Or choose Try on skin, then Live camera, to see it over your camera view.',
         ],
         image: 'concept-arm.png',
