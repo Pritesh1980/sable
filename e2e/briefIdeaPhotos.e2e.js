@@ -16,15 +16,16 @@ async function seedBriefPhotoFixture(page, { indexIdeaPhoto = false } = {}) {
     const artists = JSON.parse(localStorage.getItem('tattoo_artists_meta') || '[]')
     const byId = new Map(artists.map((a) => [a.id, a]))
 
-    // Seed an open idea tagged `fine-line` with an external/non-artist ref photo
+    // Seed an open idea tagged `blackwork` with an external/non-artist ref photo
     // whose vector points straight at ferrum_line's second image (shoulder-v4.webp).
-    // ferrum_line has only `blackwork`, so without photos it would not appear;
-    // with the indexed photo it outranks the fine-line artists.
+    // Two demo artists share `blackwork`: by tags and rank lekhani.ink (rank 4)
+    // leads; with the indexed photo ferrum_line (rank 6) moves ahead of it.
+    // Photos reorder artists within a style rather than overrule one (#295).
     const rows = [{
       id: 'e2e-brief-photo-idea',
       title: 'Geometric shoulder study',
       description: 'Clean interlocking shapes on the upper shoulder.',
-      tags: ['fine-line'],
+      tags: ['blackwork'],
       placement: 'upper arm',
       images: [{ url: ideaPhoto, note: 'Shape flow' }],
       linkedArtists: [],
