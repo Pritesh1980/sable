@@ -85,9 +85,8 @@ describe('ConventionLineup — the grabber', () => {
 
     const code = writeText.mock.calls[0][0]
     expect(code.startsWith('javascript:')).toBe(true)
-    // The payload is base64 (see lineupGrabber.js), so decode before reading it.
-    const decoded = atob(code.replace(/^javascript:eval\(atob\('/, '').replace(/'\)\)$/, ''))
-    expect(decoded).toMatch(/var SHOW = ['"]big-london['"]/)
+    const decoded = decodeURIComponent(code.slice('javascript:'.length))
+    expect(decoded).toMatch(/,"big-london"\)$/)
     expect(decoded).toContain('instagram.com/')
   })
 
@@ -104,12 +103,55 @@ describe('ConventionLineup — the grabber', () => {
     expect(box.value.startsWith('javascript:')).toBe(true)
   })
 
-  it('explains how to use it on the phone, on demand', () => {
+  it('shows the bookmark setup instructions on demand', () => {
     renderLineup()
     open()
-    expect(screen.queryByText(/on iphone/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/bookmark any page/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /how to use it/i }))
-    expect(screen.getByText(/on iphone/i)).toBeInTheDocument()
+    expect(screen.getByText(/bookmark any page/i)).toBeInTheDocument()
+  })
+
+  it('replaces the grabber with a paste-only notice on embedded sources like Tattoo Freeze', () => {
+    const onImport = vi.fn()
+    renderLineup({
+      convention: { id: 'tattoo-freeze', editionKey: 'tattoo-freeze@2027', name: 'Tattoo Freeze' },
+      current: true,
+      onImport,
+    })
+    open()
+    expect(screen.queryByRole('button', { name: /copy the grabber/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/paste this one in/i)).toBeInTheDocument()
+    expect(screen.getByText(/airtable embed/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /artist list/i })).toHaveAttribute(
+      'href',
+      'https://www.tattoofreeze.com/artists',
+    )
+
+    fireEvent.change(screen.getByLabelText(/paste the line-up/i), {
+      target: { value: 'Pam Green @pamgreenink' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^import/i }))
+    expect(onImport).toHaveBeenCalledWith([{ name: 'Pam Green', handle: 'pamgreenink', note: '' }])
+  })
+
+  it('hides the grabber and stale link on past edition tabs and still allows pasting', () => {
+    const onImport = vi.fn()
+    renderLineup({
+      convention: { id: 'tattoo-freeze', editionKey: 'tattoo-freeze@2026', name: 'Tattoo Freeze' },
+      current: false,
+      onImport,
+    })
+    open()
+    expect(screen.queryByRole('button', { name: /copy the grabber/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/paste this one in/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /artist list/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/paste the past line-up here/i)).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText(/paste the line-up/i), {
+      target: { value: 'Pam Green @pamgreenink' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^import/i }))
+    expect(onImport).toHaveBeenCalledWith([{ name: 'Pam Green', handle: 'pamgreenink', note: '' }])
   })
 })
 

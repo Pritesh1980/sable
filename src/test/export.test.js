@@ -167,4 +167,31 @@ describe('buildBoardBrief', () => {
     expect(text.indexOf('1. First')).toBeLessThan(text.indexOf('2. Second'))
     expect(text).toContain('Artists: Artist One')
   })
+  it('shares an ideas-only board exactly as before photos existed (#299)', () => {
+    const ideas = [
+      { id: 'a', title: 'Second', tags: ['fine-line'], linkedArtists: [] },
+      { id: 'b', title: 'First', placement: 'upper arm', linkedArtists: ['artist'] },
+    ]
+    const artists = [{ id: 'artist', handle: 'artist_one', name: 'Artist One' }]
+    // Expected values captured from the code before board photos were added.
+    expect(buildBoardBrief({ name: 'Sleeve', description: 'Dark.', ideaIds: ['b', 'a'] }, ideas, artists)).toBe(
+      'Tattoo board: Sleeve\n\nTheme\nDark.\n\nIdeas\n1. First\n   Placement: upper arm\n   Artists: Artist One\n\n2. Second\n   Style: fine-line',
+    )
+    expect(buildBoardBrief({ name: 'E', ideaIds: [] }, [], [])).toBe('Tattoo board: E\n\nIdeas\nNone added')
+  })
+
+  it('counts the photos of a photo-only board and drops the empty ideas section (#299)', () => {
+    const photos = ['a', 'b', 'c'].map((n) => ({ id: n, image: { key: `user/boards/${n}.png` }, addedAt: 1 }))
+    const text = buildBoardBrief({ name: 'Patterns', ideaIds: [], photos }, [], [])
+    expect(text).toBe('Tattoo board: Patterns\n\nReference photos: 3')
+    expect(text).toContain('Reference photos: 3')
+    expect(text).not.toContain('Ideas')
+  })
+
+  it('keeps the ideas section when a board has ideas and photos (#299)', () => {
+    const photos = [{ id: 'a', image: { key: 'user/boards/a.png' }, addedAt: 1 }]
+    const text = buildBoardBrief({ name: 'Mix', ideaIds: ['i'], photos }, [{ id: 'i', title: 'Idea' }], [])
+    expect(text).toContain('Reference photos: 1')
+    expect(text).toContain('Ideas\n1. Idea')
+  })
 })

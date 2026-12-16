@@ -328,3 +328,87 @@ describe('BoardModal Share board controls (#207)', () => {
     }
   })
 })
+
+describe('board photos on the board card (#299)', () => {
+  const MEASURE = (t) => t.length * 12
+  const photo = (n) => ({ id: `p${n}`, image: { key: `user/boards/p${n}.png` }, addedAt: n })
+  const ideaWithImage = { id: 'i1', title: 'Idea', images: [{ key: 'user/ideas/i1/a.png' }] }
+
+  it('lays out an ideas-only board exactly as before photos existed', () => {
+    const ideas = [
+      { id: 'a', title: 'Second', tags: ['fine-line'], linkedArtists: [], images: [{ key: 'user/a/1.png' }] },
+      { id: 'b', title: 'First', placement: 'upper arm', linkedArtists: ['artist'], images: [{ key: 'user/b/1.png' }] },
+    ]
+    const artists = [{ id: 'artist', handle: 'artist_one', name: 'Artist One' }]
+    const layout = layoutBoardCard({ name: 'Sleeve', description: 'Dark.', ideaIds: ['b', 'a'] }, ideas, {
+      artists,
+      measureText: MEASURE,
+    })
+    // Expected value captured from the code before board photos were added.
+    expect(layout).toEqual({"width":1080,"height":1350,"fonts":{"display":"Marcellus, serif","body":"Archivo, sans-serif","mono":"Archivo, sans-serif"},"theme":{"bg":"#141210","surface":"#1e1c19","mutedSurface":"#2a2723","border":"#2e2b26","cream":"#f0ebe0","muted":"#9e9a8e","accent":"#c0392b"},"frame":{"x":36,"y":36,"width":1008,"height":1278},"header":{"kicker":"SABLE · TATTOO BOARD · 2 IDEAS","kickerFontSize":20,"artistLine":"For Artist One (@artist_one)","artistTruncated":false,"artistFontSize":24,"box":{"x":72,"y":76,"width":936,"height":66}},"title":{"lines":["Sleeve"],"truncated":false,"fontSize":56,"lineHeight":66,"font":"400 56px Marcellus, serif","box":{"x":72,"y":292,"width":936,"height":66}},"pills":[{"label":"UPPER ARM","kind":"placement","width":148,"height":46,"fontSize":27,"padX":20,"x":72,"y":382},{"label":"FINE-LINE","kind":"tag","width":148,"height":46,"fontSize":27,"padX":20,"x":232,"y":382}],"pillsBox":{"x":72,"y":382,"width":936,"height":46},"description":{"lines":["Dark."],"truncated":false,"fontSize":28,"lineHeight":40,"font":"400 28px Archivo, sans-serif","box":{"x":72,"y":455,"width":936,"height":40}},"photos":{"box":{"x":72,"y":525,"width":936,"height":572},"slots":[{"index":0,"x":72,"y":525,"width":458,"height":572,"note":"First · upper arm","caption":{"lines":["First · upper arm"],"fontSize":28,"lineHeight":35,"pad":16},"imageHeight":505},{"index":1,"x":549,"y":525,"width":459,"height":572,"note":"Second","caption":{"lines":["Second"],"fontSize":28,"lineHeight":35,"pad":16},"imageHeight":505}],"overflowLabel":"","overflowFontSize":28,"skippedWebCount":0,"skippedNotice":""},"footer":{"brand":"SABLE","notice":"","fontSize":19,"box":{"x":72,"y":1246,"width":936,"height":28}}})
+  })
+
+  it('gives a board with no ideas and 3 photos 3 photo slots', () => {
+    const layout = layoutBoardCard({ name: 'Patterns', ideaIds: [], photos: [photo(1), photo(2), photo(3)] }, [], {
+      measureText: MEASURE,
+    })
+    expect(layout.photos.slots).toHaveLength(3)
+    expect(layout.header.kicker).toBe('SABLE · TATTOO BOARD')
+  })
+
+  it('fills 4 slots from 1 idea image and 5 photos, idea image first', async () => {
+    const board = { name: 'Mix', ideaIds: ['i1'], photos: [1, 2, 3, 4, 5].map(photo) }
+    const layout = layoutBoardCard(board, [ideaWithImage], { measureText: MEASURE })
+    expect(layout.photos.slots).toHaveLength(4)
+    expect(layout.photos.slots[0].note).toBe('Idea')
+    expect(layout.photos.overflowLabel).toBe('')
+
+    const loaded = []
+    const loadImage = vi.fn(async (src) => {
+      loaded.push(src)
+      return { src, naturalWidth: 10, naturalHeight: 10 }
+    })
+    ;['ideas/i1/a', 'boards/p1', 'boards/p2', 'boards/p3'].forEach((k) =>
+      registerBlobUrl(`user/${k}.png`, `data:image/png;base64,${k.replaceAll('/', '')}`),
+    )
+    const collected = await collectBoardCardPhotos(board, [ideaWithImage], { loadImage })
+    expect(collected.photos).toHaveLength(4)
+    expect(collected.photos[0].note).toBe('Idea')
+    expect(loaded.slice(0, 2)).toEqual(['data:image/png;base64,ideasi1a', 'data:image/png;base64,boardsp1'])
+    expect(collected.overflowCount).toBe(0)
+  })
+
+  it('does not repeat a board photo that is already an idea image (Make idea)', async () => {
+    const shared = { key: 'user/boards/p1.png' }
+    const idea = { id: 'i1', title: 'Idea', images: [shared] }
+    const board = { name: 'Mix', ideaIds: ['i1'], photos: [photo(1), photo(2)] }
+    const layout = layoutBoardCard(board, [idea], { measureText: MEASURE })
+    expect(layout.photos.slots).toHaveLength(2)
+
+    registerBlobUrl('user/boards/p1.png', 'data:image/png;base64,p1')
+    registerBlobUrl('user/boards/p2.png', 'data:image/png;base64,p2')
+    const loadImage = vi.fn(async (src) => ({ src, naturalWidth: 10, naturalHeight: 10 }))
+    const collected = await collectBoardCardPhotos(board, [idea], { loadImage })
+    expect(collected.photos).toHaveLength(2)
+    expect(loadImage.mock.calls.map((c) => c[0])).toEqual(['data:image/png;base64,p1', 'data:image/png;base64,p2'])
+  })
+
+  it('counts a web photo shared by a board and its idea once in the skipped notice', () => {
+    const web = { url: 'https://example.com/a.jpg' }
+    const idea = { id: 'i1', title: 'Idea', images: [web] }
+    const board = { name: 'Mix', ideaIds: ['i1'], photos: [{ id: 'p1', image: web, addedAt: 1 }] }
+    const layout = layoutBoardCard(board, [idea], { measureText: MEASURE })
+    expect(layout.photos.skippedWebCount).toBe(1)
+  })
+
+  it('collects the photos of a board with no ideas', async () => {
+    registerBlobUrl('user/boards/p1.png', 'data:image/png;base64,p1')
+    registerBlobUrl('user/boards/p2.png', 'data:image/png;base64,p2')
+    const loadImage = vi.fn(async (src) => ({ src, naturalWidth: 10, naturalHeight: 10 }))
+    const collected = await collectBoardCardPhotos({ name: 'P', ideaIds: [], photos: [photo(1), photo(2)] }, [], {
+      loadImage,
+    })
+    expect(collected.photos).toHaveLength(2)
+    expect(collected.overflowCount).toBe(0)
+  })
+})

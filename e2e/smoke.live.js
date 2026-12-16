@@ -1,4 +1,4 @@
-import { test, expect, expectWorksOffline } from './fixtures'
+import { test, expect, seedDemo, expectWorksOffline } from './fixtures'
 
 // What a visitor to the public demo actually gets: the deployed build behind
 // Pages' CDN, with its real service worker. Paths are relative on purpose —
@@ -8,9 +8,7 @@ import { test, expect, expectWorksOffline } from './fixtures'
 const ROUTES = ['', 'gallery', 'brief', 'conventions', 'studios', 'concepts', 'settings', 'help']
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('?demo=1')
-  await expect.poll(() => page.evaluate(() => localStorage.getItem('tattoo_local_session'))).not.toBeNull()
-  await page.evaluate(() => localStorage.setItem('tattoo_demo_intro_dismissed', '1'))
+  await seedDemo(page)
 })
 
 test('every route deep-links and renders, with no broken same-origin requests', async ({ page, baseURL }) => {
@@ -64,7 +62,5 @@ test('the manifest is served and still offers share-to-Sable', async ({ request 
 })
 
 test('the installed app opens offline', async ({ page }) => {
-  await page.goto('gallery')
-  await page.waitForLoadState('networkidle')
   await expectWorksOffline(page, ['', 'gallery', 'brief'])
 })

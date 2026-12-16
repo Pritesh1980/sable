@@ -12,7 +12,7 @@ export default function ConceptBackupStatus({ ownerId, concepts, onExport, revis
   const [message, setMessage] = useState('')
   useEffect(() => {
     let current = true
-    if (ownerId) getStoragePersistence().then((value) => { if (current) setPersistence(value) })
+    if (ownerId) void getStoragePersistence().then((value) => { if (current) setPersistence(value) })
     return () => { current = false }
   }, [ownerId])
   if (!ownerId) return null

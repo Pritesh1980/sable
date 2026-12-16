@@ -47,6 +47,30 @@ describe('Artists header', () => {
     }
   })
 
+  it('uses arrow keys inside a focusable Tools menu and returns focus on Escape', () => {
+    renderGallery()
+    const tools = screen.getByRole('button', { name: 'Tools' })
+    fireEvent.click(tools)
+
+    const menu = screen.getByRole('menu', { name: 'Tools' })
+    const items = within(menu).getAllByRole('menuitem')
+    expect(items[0]).toHaveFocus()
+    expect(items.every((item) => item.tabIndex === -1)).toBe(true)
+
+    menu.focus()
+    expect(menu).toHaveFocus()
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(items[0]).toHaveFocus()
+    menu.focus()
+    fireEvent.keyDown(menu, { key: 'ArrowUp' })
+    expect(items.at(-1)).toHaveFocus()
+    fireEvent.keyDown(items.at(-1), { key: 'ArrowDown' })
+    expect(items[0]).toHaveFocus()
+    fireEvent.keyDown(items[0], { key: 'Escape' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(tools).toHaveFocus()
+  })
+
   it('closes the menu on Escape and when a tool is picked', () => {
     renderGallery()
     fireEvent.click(screen.getByRole('button', { name: 'Tools' }))

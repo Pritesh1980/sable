@@ -77,8 +77,7 @@ gesture; use **× Close** or swipe down.
 - **Prompt & response** — the original prompt, any saved pack (switch providers and copy
   again), and any AI text that came back.
 - **Match to style** — tap **Edit styles** to add or remove tags, then **Done** to
-  see the selected styles. The concept’s **top artist matches** appear below;
-  tap one to open their Instagram.
+  see the selected styles. The concept’s **top artist matches** appear below.
 - **Visual matches** — once the style index is built (Artists → any artist →
   [Similar ink](03-gallery-and-ranking.md#similar-ink)), the concept **image itself** is
   compared against every artist's work on-device, ranking who in your collection could
@@ -224,6 +223,12 @@ the wrist. A light design on a dark card is flipped to dark ink automatically. O
 is installed both arms work offline; if the image itself isn't downloaded to this device and
 you're offline, the panel says so.
 
+For true-to-life desktop previews at exact printed width (including healed ink spread and subsurface lighting), [desktop Blender renders](BLENDER.md#demo-and-guide-renders) wrap the same fictional demo designs onto MakeHuman limbs:
+
+| Upper arm (`tiger.webp`, 11 cm) | Forearm (`koi.webp`, 7 cm) |
+| --- | --- |
+| ![Fictional tiger colour-realism piece rendered on a MakeHuman upper arm in Blender](images/demo-on-body-upper.webp) | ![Fictional koi design rendered on a MakeHuman forearm in Blender](images/demo-on-body-forearm.webp) |
+
 ## Export a relief STL
 
 When a result has an image, choose **Make STL**. You can also start from a reference image
@@ -282,6 +287,13 @@ nozzle — for fine-line work, at the cost of a larger file.
 Switch to **3D preview** to see both colours or the sculpted plate and drag to rotate it;
 it updates as you change settings. Binary STLs and two-object `.3mf` archives load quickly
 in Cura or any other slicer.
+
+For Mac desktop preparation before slicing rectangular relief, line-art, or lithophane exports
+(checking edge and vertex manifoldness, filling holes, decimating dense fine-detail exports,
+adding a rectangular base plate or border frame, and rendering a lit preview), see
+[Desktop Blender relief prep](BLENDER-RELIEF.md) (die-cut **Print this tattoo** cutouts and
+face-down **Inlay** split STLs should use only manifold repair/decimation or preview, not
+rectangular base/frame options).
 
 > **Tip:** the concept tags use the same six styles as the rest of the app, so a well-tagged
 > concept points straight at the artists already in your collection.

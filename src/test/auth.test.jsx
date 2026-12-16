@@ -61,7 +61,7 @@ describe('private owner gate', () => {
   it('admits the exact configured owner, not the email', async () => {
     controlAuth({ user: { id: 'owner', email: 'different@example.com' } })
     render(<Gated />)
-    await screen.findByText('secret content')
+    expect(await screen.findByText('secret content')).toBeVisible()
   })
 
   it('offers no demo on real auth with local storage and permits signing out after denial', async () => {

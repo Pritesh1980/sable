@@ -8,19 +8,14 @@ function grabber(conventionId = 'big-london') {
   return buildGrabber({ appUrl: APP_URL, conventionId })
 }
 
-// The bookmarklet is shipped as source text, so the only honest test is to run
-// the artifact itself against a page that behaves like a lazy-loading line-up.
-function runGrabber(url = grabber()) {
-  // Exactly what a browser does with the bookmarklet: strip the scheme, run it.
-  const code = url.replace(/^javascript:/, '')
-  new Function(code)()
-  vi.advanceTimersByTime(60_000)
+// Decode the URL once, as the browser does before running the saved bookmark.
+function decode(url) {
+  return decodeURIComponent(url.slice('javascript:'.length))
 }
 
-// A browser runs the bookmarklet as-is; this is just how a test reads what is
-// inside the base64 the browser would eval.
-function decode(url) {
-  return atob(url.replace(/^javascript:eval\(atob\('/, '').replace(/'\)\)$/, ''))
+function runGrabber(url = grabber()) {
+  new Function(decode(url))()
+  vi.advanceTimersByTime(60_000)
 }
 
 let clipboard
@@ -37,6 +32,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  document.head.innerHTML = ''
   vi.useRealTimers()
 })
 
@@ -52,46 +48,37 @@ describe('buildGrabber', () => {
     expect(url).not.toMatch(/\r|\n/)
   })
 
-  it('contains no character that would truncate or mangle it in a bookmark', () => {
-    // A literal # ends the URL and a bare % starts a percent-escape — either
-    // silently corrupts the saved bookmarklet.
+  it('encodes URL delimiters as valid percent escapes', () => {
     const url = grabber()
     expect(url).not.toContain('#')
-    expect(url).not.toContain('%')
+    expect(url).not.toMatch(/%(?![0-9A-F]{2})/)
   })
 
-  it('embeds the source verbatim rather than rewriting it', () => {
-    // The regression this exists for: an earlier build collapsed the source's
-    // whitespace onto one line. That is invisible in dev but destructive in
-    // production, where the minifier rewrites '\n' as a template literal
-    // holding a real newline — collapsing it turned every line break in the
-    // harvest into a space, and the whole line-up arrived as one unparseable
-    // line. Encoding keeps whatever the minifier emitted intact.
+  it('runs the grabber directly and preserves the source emitted by the build', () => {
+    // Preserve real line breaks emitted as template literals by the minifier.
     const decoded = decode(grabber())
-    expect(decoded).toContain(grabberBody.toString().replace('SABLE_APP_URL', APP_URL).replace('SABLE_SHOW_ID', 'big-london'))
+    expect(decoded).toBe(`void (${grabberBody.toString()})("${APP_URL}conventions","big-london")`)
+    expect(decoded).not.toMatch(/\beval\s*\(|\batob\s*\(/)
   })
 
-  it('is ASCII-only, because btoa cannot encode anything else', () => {
-    // eslint-disable-next-line no-control-regex
-    expect(grabberBody.toString()).toMatch(/^[\x00-\x7F]*$/)
+  it.each(['file:///tmp/', 'data:text/plain,x', 'https://user:pass@example.test/', 'https://example.test/?arg=1'])(
+    'rejects a base URL that cannot be used for a handoff (%s)',
+    (appUrl) => {
+      expect(() => buildGrabber({ appUrl, conventionId: 'big-london' })).toThrow(TypeError)
+    },
+  )
+
+  it('rejects an invalid show ID', () => {
+    expect(() => buildGrabber({ appUrl: APP_URL, conventionId: 'not a slug' })).toThrow(TypeError)
   })
 
-  it('cannot be broken out of by what gets substituted into it', () => {
-    const decoded = decode(buildGrabber({ appUrl: "https://evil'+alert(1)+'", conventionId: "x'" }))
-    // Stripped of quotes and backslashes, so it cannot close the string literal
-    // it lands in: the injected text survives as inert text, and the whole
-    // bookmarklet still parses.
-    const appValue = decoded.match(/var APP = ['"]([^\n]*?)['"];?\n/)[1]
-    expect(appValue).not.toMatch(/['"`\\]/)
-    expect(() => new Function(decoded)).not.toThrow()
-    // Quote style is whatever the transform emits — the point is the value.
-    expect(decoded).toMatch(/var SHOW = ['"]x['"]/)
-  })
-
-  it('embeds the app it should hand off to and the show it is grabbing', () => {
-    const decoded = decode(grabber('brighton'))
-    expect(decoded).toContain(APP_URL)
-    expect(decoded).toMatch(/var SHOW = ['"]brighton['"]/)
+  it('keeps the subpath and passes the app URL and show ID as data', () => {
+    const appUrl = "https://example.test/sable's%20guide"
+    const url = buildGrabber({ appUrl, conventionId: 'brighton' })
+    document.body.innerHTML = '<a href="https://instagram.com/atewamz">Ate Wamz</a>'
+    runGrabber(url)
+    const link = document.querySelector('[data-sable-grabber] a')
+    expect(link.href).toBe("https://example.test/sable's%20guide/conventions#lineup=brighton&data=Ate%20Wamz%20%40atewamz")
   })
 })
 
@@ -211,6 +198,160 @@ describe('the grabber, run on a line-up page', () => {
       { name: 'Oscar Akermo', handle: 'oscarakermo', note: '' },
       { name: 'Ate Wamz', handle: 'atewamz', note: '' },
     ])
+  })
+
+  it('warns and points to the embedded list when a cross-origin Airtable frame hides the roster', () => {
+    const embed = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `
+      <iframe src="${embed}"></iframe>
+      <footer><a href="https://instagram.com/tattoofreeze">Tattoo Freeze</a></footer>
+    `
+    runGrabber()
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay).not.toBeNull()
+    expect(overlay.textContent).toMatch(/embedded frame/i)
+    const embedLink = overlay.querySelector('[data-sable-embed-link]')
+    expect(embedLink).toHaveAttribute('href', embed)
+    expect(embedLink).toHaveAttribute('target', '_blank')
+    expect(embedLink).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(embedLink.textContent).toMatch(/open embedded list/i)
+    const fallbackLink = overlay.querySelector('a[href*="#lineup="]')
+    expect(fallbackLink).not.toBeNull()
+    expect(fallbackLink.textContent).toMatch(/import the 1 link found anyway/i)
+  })
+
+  it('omits the fallback import link when a blocked embed page has zero Instagram links', () => {
+    const embed = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `<iframe src="${embed}"></iframe>`
+    runGrabber()
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute('href', embed)
+    expect(overlay.querySelector('a[href*="#lineup="]')).toBeNull()
+  })
+
+  it('still shows the blocked notice at the 5-link boundary with a secondary fallback', () => {
+    const embed = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `
+      <iframe src="${embed}"></iframe>
+      ${Array.from({ length: 5 }, (_, i) => `<a href="https://instagram.com/sponsor${i}">Sponsor ${i}</a>`).join('')}
+    `
+    runGrabber()
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.textContent).toMatch(/embedded frame/i)
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute('href', embed)
+    expect(overlay.querySelector('a[href*="#lineup="]').textContent).toMatch(/import the 5 links found anyway/i)
+  })
+
+  it('still harvests at 6 links while keeping a secondary link to the embedded roster', () => {
+    const embed = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `
+      <iframe src="${embed}"></iframe>
+      ${Array.from({ length: 6 }, (_, i) => `<a href="https://instagram.com/artist${i}">Artist ${i}</a>`).join('')}
+    `
+    runGrabber()
+    expect(clipboard).toHaveBeenCalled()
+    expect(copied().split('\n')).toHaveLength(6)
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.querySelector('a[href*="#lineup="]').textContent).toMatch(/import 6 artists into sable/i)
+    const embedLink = overlay.querySelector('[data-sable-embed-link]')
+    expect(embedLink).toHaveAttribute('href', embed)
+    expect(embedLink).toHaveAttribute('target', '_blank')
+    expect(embedLink).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('resolves relative iframe URLs against document.baseURI', () => {
+    document.head.innerHTML = '<base href="https://airtable.com/">'
+    document.body.innerHTML = '<iframe src="embed/app123/shr456"></iframe>'
+    runGrabber()
+    const embedLink = document.querySelector('[data-sable-grabber] [data-sable-embed-link]')
+    expect(embedLink).toHaveAttribute('href', 'https://airtable.com/embed/app123/shr456')
+  })
+
+  it('ignores non-roster iframes and non-http iframe URLs', () => {
+    document.body.innerHTML = `
+      <iframe src="https://www.youtube.com/embed/abc"></iframe>
+      <iframe src="data:text/html,hello"></iframe>
+      <a href="https://instagram.com/atewamz">Ate Wamz</a>
+    `
+    runGrabber()
+    expect(copied()).toBe('Ate Wamz @atewamz')
+  })
+})
+
+describe('grabberBody direct execution', () => {
+  it('harvests links, ignores non-roster iframes, and closes the overlay', () => {
+    document.body.innerHTML = `
+      <iframe src=""></iframe>
+      <iframe src="data:text/html,hello"></iframe>
+      <iframe src="/same-origin-frame"></iframe>
+      <iframe src="http://[invalid"></iframe>
+      <iframe src="https://www.youtube.com/embed/abc"></iframe>
+      <button type="button">Load more</button>
+      <article><h3>Ate Wamz</h3><a href="https://instagram.com/atewamz">@atewamz</a></article>
+      <a href="https://instagram.com/oscarakermo/">Oscar Akermo</a>
+    `
+    grabberBody(`${APP_URL}conventions`, 'big-london')
+    vi.advanceTimersByTime(60_000)
+
+    expect(copied()).toBe('Ate Wamz @atewamz\nOscar Akermo @oscarakermo')
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay).not.toBeNull()
+    overlay.querySelector('button').click()
+    expect(document.querySelector('[data-sable-grabber]')).toBeNull()
+  })
+
+  it('keeps the embedded-list link alongside 6 harvested links and resolves baseURI directly', () => {
+    document.head.innerHTML = '<base href="https://airtable.com/">'
+    document.body.innerHTML = `
+      <iframe src="embed/app123/shr456"></iframe>
+      ${Array.from({ length: 6 }, (_, i) => `<a href="https://instagram.com/artist${i}">Artist ${i}</a>`).join('')}
+    `
+    grabberBody(`${APP_URL}conventions`, 'tattoo-freeze')
+    vi.advanceTimersByTime(60_000)
+
+    expect(clipboard).toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute(
+      'href',
+      'https://airtable.com/embed/app123/shr456',
+    )
+    expect(overlay.querySelector('a[href*="#lineup="]')).not.toBeNull()
+  })
+
+  it.each([
+    'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx',
+    'https://sub.airtable.com/embed/app123/shr456',
+    'https://myshow.notion.site/artists',
+    'https://docs.google.com/spreadsheets/d/abc123/pubhtml',
+  ])('shows embed and fallback links and closes cleanly when blocked by %s', (embedUrl) => {
+    document.body.innerHTML = `
+      <iframe src="${embedUrl}"></iframe>
+      <a href="https://instagram.com/tattoofreeze">Tattoo Freeze</a>
+    `
+    grabberBody(`${APP_URL}conventions`, 'tattoo-freeze')
+    vi.advanceTimersByTime(60_000)
+
+    expect(clipboard).not.toHaveBeenCalled()
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay).not.toBeNull()
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute('href', embedUrl)
+    expect(overlay.querySelector('a[href*="#lineup="]').textContent).toMatch(/1 link found anyway/i)
+    overlay.querySelector('button').click()
+    expect(document.querySelector('[data-sable-grabber]')).toBeNull()
+  })
+
+  it('omits fallback import link when blocked with zero outer links directly', () => {
+    const embedUrl = 'https://airtable.com/embed/app412SJeE6FnbuEU/shrsaZKFqLLafGvXx'
+    document.body.innerHTML = `<iframe src="${embedUrl}"></iframe>`
+    grabberBody(`${APP_URL}conventions`, 'tattoo-freeze')
+    vi.advanceTimersByTime(60_000)
+
+    const overlay = document.querySelector('[data-sable-grabber]')
+    expect(overlay.querySelector('[data-sable-embed-link]')).toHaveAttribute('href', embedUrl)
+    expect(overlay.querySelector('a[href*="#lineup="]')).toBeNull()
   })
 })
 

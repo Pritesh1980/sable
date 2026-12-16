@@ -27,7 +27,7 @@ This is a personal app for one user (the owner). (A read-only share link for the
 - **Routing**: React Router v8 — import from **`react-router`**, never `react-router-dom` (that package no longer exists in v8; only `RouterProvider`/`HydratedRouter` come from `react-router/dom`, and Sable uses neither — it's a plain `BrowserRouter`). 9 deep-linkable routes (Home start page, Plan `/plan`, Artists `/gallery`, Ideas `/brief`, Radar `/conventions`, Studios, AI `/concepts`, Settings, Help); `/?photo=…` → `/gallery?photo=…` (the Wall now lives in Artists); legacy `/manage` → `/gallery?mode=manage`, `/boards` → `/brief?tab=boards` and `/pipeline` → `/plan` redirect; `/share` → `/gallery?shared=1` is the stable landing URL for the manifest's share target and the iOS Shortcut (don't move it); unknown paths go to `/` (#161). The unit suite renders through `MemoryRouter`, so **it never exercises `BrowserRouter` or `basename`** — verify routing changes in a browser under both `/` and `VITE_BASE=/sable/`.
 - **Styling**: One font pair (Marcellus display + Archivo text, both Google Fonts; Marcellus has no italic or bold, so don't add them to `font-display`) and one dark palette; there is no light theme (#220 G). Tailwind CSS **v4**. `src/index.css` starts with `@import 'tailwindcss'` (not the v3 `@tailwind` triple) plus `@config '../tailwind.config.js'` — the JS config is deliberately **kept** rather than ported to CSS-first `@theme`, because `src/test/v2-tokens.spec.js` imports it and asserts the six v2 colours and both font families; moving the tokens into CSS would silently delete that guard. PostCSS uses `@tailwindcss/postcss`; autoprefixer is gone (v4 prefixes via Lightning CSS). Three v4 renames are load-bearing here — **use `rounded-xs`, `backdrop-blur-xs`, `outline-hidden`**, since v4's `rounded-sm`/`backdrop-blur-sm` are a step larger and its `outline-none` no longer means what v3's did. Also: **`leading-*` now overrides the line-height bundled with `text-*`** (in v3 the `text-*` value silently won), so adding both classes actually changes spacing now. Finally, `index.css` defines **`@custom-variant can-hover`** (`@media (hover: hover)`), and hover-revealed controls are written **`can-hover:opacity-0 group-hover:opacity-100`** — gating the *hiding*, not just the reveal. v4 already wraps `hover:`/`group-hover:` in `@media (hover: hover)`, so a bare `opacity-0` left nine controls (including Brief's remove-photo) permanently invisible yet tappable on iPhone. With `can-hover:` they are simply always visible on touch and unchanged on a mouse. This replaced the migration's `@custom-variant hover (&:hover)` shim (#49, Aug 2026); `src/test/a11yAffordances.spec.js` guards both halves. **A source-level test cannot prove the media wrapper survives compilation** — if you touch this, check `dist/assets/*.css` structurally that `.can-hover\:opacity-0` sits *inside* `@media (hover:hover)`, and verify in a real mobile browser context (`isMobile: true`), not a narrow desktop viewport: only that reports `hover: none`.
 - **Hosting**: a live, backend-free demo runs on **GitHub Pages** (`.github/workflows/deploy-pages.yml`, published from `main` at https://pritesh1980.github.io/sable/ under base `/sable/`; it's the `?demo=1` experience, local backend, no secrets). A real accounts + sync deployment (S3 + CloudFront) is written but not applied: `infra/main.tf` + `npm run deploy:aws` (runs from the Mac, because the gitignored artist images exist only there; `docs/DEPLOY-AWS.md`). The build is **base-aware** — `VITE_BASE` threads through the router `basename`, the SW (derives its base from `self.location`), and the precache manifest — so the same code serves at `/` or a sub-path. Two exceptions, both deliberate: `public/manifest.json` is copied verbatim by Vite (nothing rewrites `base` into `public/`), so its URLs are **relative**; and **image paths are stored base-relative and based at display time** by `resolveAssetPath` (`src/data/assetPath.js`), because `canonicalizeImages` persists and syncs static paths verbatim — a baked-in base would outlive its build and strand stored paths on a base change. Never add `BASE_URL` to seed data; a data test enforces this.
-- **AI (Concepts page)**: copy-prompt → paste into ChatGPT/Claude/Gemini and bring the result back, **or** optional OpenAI DALL·E 3 / Gemini image generation with user-supplied keys (stored locally). Saved image results can export browser-generated relief STL files. Artist ↔ idea/concept matching is tag-overlap (`src/data/planning.js`) **plus** the on-device Taste Engine (July 2026): CLIP embeddings via `@huggingface/transformers` — dynamic-import only, enforced by a contract test — power Similar-ink artist matching, concept→artist visual matching and a taste model over rank history (`src/data/embeddings.js`, `taste.js`, `styleIndex.js`, `embedder.js`). Screenshot intake (`src/data/screenshotIntake.js`) prefills both add-artist forms and Brief ideas from images via Gemini vision; its parsers are strict (pipe format, tag/handle allowlists, in-image text treated as data not instructions, key sent via `x-goog-api-key` header).
+- **AI (Concepts page)**: copy-prompt → paste into ChatGPT/Claude/Gemini and bring the result back, **or** optional OpenAI DALL·E 3 / Gemini image generation with user-supplied keys (stored locally). Saved image results can export browser-generated relief STL files. Artist ↔ idea/concept matching is tag-overlap (`src/data/planning.js`) **plus** the on-device Taste Engine (July 2026): CLIP embeddings via `@huggingface/transformers` — dynamic-import only, enforced by a contract test — power Similar-ink artist matching, concept→artist visual matching, a taste model over rank history, search by words (#186: CLIP's text half, bare phrase, 0.25 cut-off from `scripts/textSearchEval/`; one subject works, scenes don't), and Manage's curation hints (#187, `curation.js`: tags suggested from the 5 nearest *tagged* artists, fine-line and realism only, because text prompts failed the eval; off-style flags under 0.6 similarity to the artist's other photos; Keep stored as `keptImages` on the artist; eval in `scripts/curationEval/`) (`src/data/embeddings.js`, `taste.js`, `styleIndex.js`, `embedder.js`, `textSearch.js`). Screenshot intake (`src/data/screenshotIntake.js`) prefills both add-artist forms and Brief ideas from images via Gemini vision; its parsers are strict (pipe format, tag/handle allowlists, in-image text treated as data not instructions, key sent via `x-goog-api-key` header).
 - **Every Gemini call sends the key in the `x-goog-api-key` header, never `?key=`** (URLs land in logs and error reports). `src/test/geminiKeyHeader.test.js` scans `src/` for the URL form, so a new caller can't regress it.
 - **Gemini model IDs are pinned and go stale**: `GEMINI_TEXT_MODEL` (`src/data/discovery.js`, artist discovery/refresh) and `GEMINI_IMAGE_MODEL` (`src/data/geminiImage.js`, concept images). Google retires these (`gemini-2.5-*` → `gemini-3.x` mid-2026); on a "model no longer available" error, bump both against https://ai.google.dev/gemini-api/docs/deprecations. No test pins the IDs.
 - **Accounts & sync**: email/password login and per-owner data; cross-device sync only
@@ -129,15 +129,16 @@ A personal mood board / brief section.
   searchable indexes cross-referenced against the gallery, with one-tap add. Both arrive by
   **paste, never fetch**, and both are device-local, not synced. The reasons behind each
   rule below are in `docs/ARCHITECTURE.md` §7 — read it before changing these parsers.
-  - **Grabber bookmarklet** (`src/data/lineupGrabber.js`): built by base64-encoding the
-    stringified `grabberBody()` (`javascript:eval(atob('…'))`), so that function stays
-    self-contained (no module-scope refs) and ASCII-only. **Never go back to inlining the
-    source with whitespace collapsed**: the minifier breaks it in production only. Tests
-    evaluate the built bookmarklet, but only a prod build catches this, so re-check against
-    `vite preview` after touching the builder.
-  - **Big London 2026 seed** (`lineups/bigLondon2026.js` via `lineupSeeds.js`) is stored as
-    paste *text* and goes through `parseLineup`. A seed is a floor: user imports merge on top
-    and win, and `cleared: true` keeps "Clear list" honest. No portfolio images in the repo.
+  - **Grabber bookmarklet** (`src/data/lineupGrabber.js`): the browser decodes and runs a
+    percent-encoded, self-contained function. Its two inputs are validated and passed
+    as JSON arguments. Preserve the source the minifier emits, including real newlines
+    inside template strings. Re-check the bookmark against `vite preview` after editing
+    the builder because dev mode doesn't exercise minification.
+  - **Shipped line-up seeds** (`lineups/bigLondon2026.js`, `tattooFreeze2027.js`,
+    `brighton2027.js` via `lineupSeeds.js`) are stored as paste *text* and go through
+    `parseLineup`. A seed is a floor: user imports merge on top and win, and `cleared: true`
+    keeps "Clear list" honest; pre-show early snapshots are marked provisional so
+    `worthTheTrip` shows *Too early to say* instead of calling them a skip. No portfolio images in the repo.
   - **Winners:** the artist is the name after **"tattooed by"**; the first name is the
     collector. Unknown category headings are told apart from names by lookahead.
     Handle-prefix matching ("Adam Blakey" → `adamblakeytattoos`) is guarded (exact match
@@ -209,8 +210,9 @@ unseeded — ideas are the user's own.
 
 **Still to do (see `BACKLOG.md` / GitHub Issues):**
 When looking for more work, inspect the open GitHub issues labelled `backlog`
-before proposing new tasks (skip any also labelled `in-progress` — another agent has
-it); `BACKLOG.md` is only the local pointer/index.
+before proposing new tasks, skipping any that `npm run agents:status` lists as claimed
+(another agent has it; see **Working alongside other agents**); `BACKLOG.md` is only the
+local pointer/index.
 
 - Apply the AWS S3 + CloudFront deploy (code written, see Hosting) — only needed for
   real accounts + custom domain (the public demo is already live on GitHub Pages)
@@ -241,7 +243,72 @@ them. Keep messages terse and conventional (e.g. `feat(home): …`, `docs: …`)
 `npm test` · `npm run test:coverage` · `npm run test:e2e` ·
 `npm run test:relay` / `npm run test:e2e:refinement` (relay; offline + fictional auth) ·
 `npm run docs:check` (mermaid validity) · `npm run audit:targets` (touch-target audit) ·
-`npm run deploy:aws -- --dry-run` (AWS deploy; unapplied, see Hosting). Node version: `.nvmrc`.
+`npm run deploy:aws -- --dry-run` (AWS deploy; unapplied, see Hosting) ·
+`npm run agents:status` (what other agents are doing; run before starting work).
+Node version: `.nvmrc`. Odd npm/brew/node/Vite errors: `docs/TROUBLESHOOTING.md`.
+
+---
+
+## Working alongside other agents
+
+Claude Code, codex and antigravity all work in this repo, often at the same time. They
+coordinate only through git and GitHub: issues, branches, PRs. There is no chat between
+them, and none is needed. codex reads `AGENTS.md` and antigravity `GEMINI.md`; both point
+here, so these rules bind every agent.
+
+1. **Look before you start:** `npm run agents:status` (`-- --no-fetch` without network).
+   It lists claimed issues, open PRs and every worktree of this repo, codex's under
+   `~/.codex/worktrees/` included (all worktrees share one `.git`), with notes on work
+   nobody else can see. Don't start a claimed issue.
+2. **Your own worktree, never the root checkout.** Never switch branches or commit in
+   the root `tattoo-app/` folder: other agents read it. Started there? Make a worktree
+   before the first edit: `git worktree add .worktrees/<slug>-<N> -b <tool>/<slug>-<N>
+   origin/main`. Claude also uses `.claude/worktrees/`, codex `~/.codex/worktrees/`,
+   antigravity `.worktrees/`. Never edit, commit in, clean or remove another agent's
+   worktree or branch, even one the report says "can be removed": that is for its owner
+   (or the owner of the repo) to do.
+3. **Branch and folder names say who and what:** `claude/<slug>-<N>`, `codex/<slug>-<N>`,
+   `agy/<slug>-<N>`, where N is the issue; end the worktree folder in `-<N>` too. The
+   report uses the prefix to name the agent and the number to mark the issue claimed, if
+   that issue is open ("unverified" means GitHub couldn't be asked). The
+   Codex app starts worktrees detached, so create the branch before the first commit.
+4. **Claim with a draft PR at the first commit.** Push, then `gh pr create --draft` with a
+   conventional title (`pr-labels.yml` labels from it) and `Fixes #N` in the body. Until
+   then a worktree holding work for issue N counts as a claim, but only on this machine,
+   and nobody can see what's in it. If codex's sandbox can't push (no network by default),
+   say so and the owner pushes the branch. The `in-progress` label is for claims with no code yet (research, a plan).
+   Mark the PR ready when it's done.
+5. **Hand off and record decisions on the issue, as comments:** what's done, what's next,
+   what was decided and why. Any tool can read an issue; nobody else can read your session
+   or your memory files (`~/.claude/…`, `.remember/`, `.ijfw/`, codex's).
+6. **Lessons every tool needs go in the repo:** rules in this file, symptom → fix in
+   `docs/TROUBLESHOOTING.md`. A tool's private memory is a cache, not the record.
+7. **Stage files by name; never `git add -A` or `git add .`** The IJFW plugin hook rewrites
+   `AGENTS.md` and `CLAUDE.md` in every checkout, mid-session, and `-A` committed its block
+   twice (#221, #225). Check `git status --short` before each commit; `agents:status`
+   already ignores hook-only changes.
+
+The one synchronous channel between tools is the cross-model review (below), and it
+stays read-only.
+
+**The owner's standing preferences**, said to Claude but meant for every agent:
+
+- **Do routine upkeep and report afterwards** (a green Dependabot PR, a dev-only alert).
+- **Propose new work; don't start it** (Nov 2026). Asked "what's next?", name the issue
+  you'd pick, why, and the alternatives, then wait for the owner's go before making a
+  worktree or writing code. Finishing work already approved needs no fresh go. Pause
+  also for destructive or irreversible steps, another agent's work, real accounts or
+  data, and anything done on the physical phone.
+- **Don't chase rare edge cases**: multi-tab, account-switch and millisecond races. It's
+  one user, mostly one phone, one tab. Reject them in the commit message; don't open an
+  issue. Do fix anything that hits normal use.
+- **Phone first at 440 × 956 CSS px**, then check down to 320 (the e2e `iphone` project is
+  still 390 wide; `e2e/layout.e2e.js` covers 440).
+- **The tattoo is the subject** of every render, 3D view and screenshot: frame the ink so
+  it fills most of the view, not the arm. Look at a screenshot yourself before showing it.
+- **Merge only on every check's conclusion:** `gh pr checks <n>` in full (never through
+  `tail`), and `test-and-build` must pass. The `vitest` and `@vitest/coverage-v8` version
+  ranges must match; a Dependabot group that bumps only one turns main red.
 
 ---
 
@@ -251,6 +318,10 @@ Measured by the owner's private AI usage ledger (`~/code/ai-usage`), Sept–Oct 
 Nearly all the waste is context, not the choice of model: every reply re-reads the
 whole conversation, so cost grows with what a session is carrying.
 
+- **Always use worktrees for code changes.** Work in an isolated git worktree
+  (`.worktrees/` or `.claude/worktrees/`, or a branched/shared subagent workspace)
+  whenever working on code, unless it is a trivial minor update. This keeps the root
+  checkout clean and avoids colliding with concurrent sessions or uncommitted work.
 - **One unit of work per session.** Two sessions that ran for 11 and 12 days carried
   about 70% of Claude spend, and new tasks often began on 300k–950k tokens left over
   from earlier ones. When new work is asked for in a session already past ~150k
@@ -321,7 +392,7 @@ whole conversation, so cost grows with what a session is carrying.
   policy may block `github.io`; point `LIVE_URL` at a local `/sable/` preview instead.
 - **Other GitHub checks**: CodeQL runs via GitHub's **default setup** (repo settings, not a
   workflow file; don't add a `codeql.yml`, since GitHub rejects advanced-config uploads while default
-  setup is on). The bookmarklet's `eval(atob())` alert is expected: dismiss it, don't "fix" it.
+  setup is on).
   Also dependency review on PRs, and `pr-labels.yml`
   labelling PRs from their conventional title so `.github/release.yml` can group release notes.
 - **Coverage + SonarQube Cloud**: CI runs `npm run test:coverage` (same suite, plus
@@ -336,8 +407,8 @@ whole conversation, so cost grows with what a session is carrying.
   single literal spaces after collapsing whitespace, not `\s+` either side of a separator.
   Both forms backtrack quadratically (S8786); the 120-char line cap made it harmless, but the
   scanner can't see the cap. IDs come from `randomId()` (`src/data/randomId.js`), never a
-  `Math.random` fallback. The bookmarklet's `javascript:`/eval finding is accepted on the
-  dashboard, not fixed.
+  `Math.random` fallback. The bookmarklet documents a one-line Sonar S1523 exception
+  for the URL scheme browsers require.
 - `.claude/` is gitignored in this repo except `.claude/settings.json` and
   `.claude/hooks/session-start.sh`: other rules/settings placed there load locally but aren't
   version-controlled — put anything else you want shared into `CLAUDE.md` itself.
@@ -393,6 +464,12 @@ medium+ branches, on plans, and on high-cost decisions, run both in parallel, re
   `/Applications/ChatGPT.app/Contents/Resources/codex`. This has happened twice (cask
   0.146.0, Aug 2026; an interrupted 0.144.4 upgrade in July).
 - `agy --print "<prompt>"` — design/UX/strategy (replaces the defunct `gemini` CLI).
+
+Two ways either one silently returns nothing when run in the background: **`codex exec`
+waits on stdin forever** unless given `< /dev/null`, and **`agy --print` can't run
+commands** (headless, it auto-denies them), so paste the diff into the prompt rather than
+asking it to run `git show`. Wrap both in `timeout 900` and wait for the exit; an empty
+output file means one of these.
 
 Scope prompts to the change, demand file:line + concrete failure scenarios, cap
 findings (≤5), end with "do NOT modify files". **Verify every finding against the

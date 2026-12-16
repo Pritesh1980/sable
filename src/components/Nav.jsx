@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { Ellipsis } from 'lucide-react'
+import { Ellipsis, MessageSquareText } from 'lucide-react'
 import useDialogFocus, { useEscapeToClose } from '../hooks/useDialogFocus'
 import { PRIMARY_LINKS, MORE_GROUPS } from '../data/navLinks'
 
@@ -14,11 +14,22 @@ const ITEM = 'flex-1 md:flex-none flex flex-col md:flex-row items-center justify
 // brighter text: colour alone was hard to read in daylight.
 const tone = (on) => (on ? 'text-cream border-accent' : 'text-cream-muted border-transparent hover:text-cream')
 
-function MoreMenu({ onClose }) {
+function MoreMenu({ onClose, copilotEnabled = false }) {
   // Focus moves into the menu and Tab stays inside it, as the old Drawer did.
   const escapeRef = useEscapeToClose(onClose)
   const focusRef = useDialogFocus(true)
   const id = useId()
+  const groups = copilotEnabled
+    ? MORE_GROUPS.map((group) => (group.label === 'Find'
+      ? {
+          ...group,
+          links: [
+            ...group.links,
+            { to: '/copilot', label: 'Copilot', Icon: MessageSquareText, description: 'Ask across artists, ideas & shows' },
+          ],
+        }
+      : group))
+    : MORE_GROUPS
 
   return (
     <div
@@ -31,7 +42,7 @@ function MoreMenu({ onClose }) {
         className="absolute bottom-[calc(env(safe-area-inset-bottom,0px)+4rem)] left-4 right-4 md:bottom-auto md:left-auto md:top-[calc(var(--nav-top)+0.5rem)] md:right-6 md:w-80 max-h-[calc(100dvh-6rem)] overflow-y-auto bg-ink-card border border-ink-border rounded-xs animate-slide-up shadow-2xl shadow-black/60"
         onClick={(e) => e.stopPropagation()}
       >
-        {MORE_GROUPS.map(({ label, links }) => (
+        {groups.map(({ label, links }) => (
           <div key={label} role="group" aria-labelledby={`${id}-${label}`} className="border-b border-ink-border last:border-b-0 py-2">
             <p id={`${id}-${label}`} className="px-5 pt-2 pb-1 font-mono text-[0.625rem] text-cream-muted tracking-widest uppercase">{label}</p>
             {links.map(({ to, label: name, Icon, description }) => (
@@ -55,14 +66,15 @@ function MoreMenu({ onClose }) {
   )
 }
 
-export default function Nav() {
+export default function Nav({ copilotEnabled = false }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const { pathname } = useLocation()
   const inMore = MORE_GROUPS.some((g) => g.links.some((l) => l.to === pathname))
+    || (copilotEnabled && pathname === '/copilot')
 
   return (
     <>
-      {moreOpen && <MoreMenu onClose={() => setMoreOpen(false)} />}
+      {moreOpen && <MoreMenu onClose={() => setMoreOpen(false)} copilotEnabled={copilotEnabled} />}
 
       <nav
         aria-label="Main"

@@ -1,9 +1,10 @@
-import { getBoardIdeas } from './boards'
-import { refKey } from './imageRef'
+import { getBoardIdeas, getBoardPhotos } from './boards'
+import { refIdentity, refKey } from './imageRef'
 import { isSameOrigin, resolveImageBytes, resolveImageRef } from './imageResolver'
 import { getImageNote, normalizeReferenceImages } from './planning'
 import { trimChars, trimEndChars } from './textTrim'
 import { normalizeBriefCrop } from './referenceImages'
+import { drawPhotoMarkupOnSlot } from './photoMarkup'
 
 export const BRIEF_CARD_WIDTH = 1080
 export const BRIEF_CARD_HEIGHT = 1350
@@ -624,8 +625,14 @@ export async function collectBriefCardPhotos(
     try {
       const element = await loadImage(src)
       if (element) {
-        photos.push({ element, note: candidate.note, sourceIndex: candidate.sourceIndex,
-          ref: candidate.image, crop: candidate.image.briefCrop })
+        photos.push({
+          element,
+          note: candidate.note,
+          sourceIndex: candidate.sourceIndex,
+          ref: candidate.image,
+          crop: candidate.image.briefCrop,
+          markup: candidate.image.includeMarkupInBrief === false ? undefined : candidate.image.markup,
+        })
       } else unavailableIndices.push(candidate.sourceIndex)
     } catch {
       unavailableIndices.push(candidate.sourceIndex)
@@ -655,7 +662,7 @@ export function computeBriefCardCrop(iw, ih, width, height, crop) {
   return { sx: Math.max(0, iw - sw) * x, sy: Math.max(0, ih - sh) * y, sw, sh }
 }
 
-function drawCoverImage(ctx, img, slot, crop) {
+function drawCoverImage(ctx, img, slot, crop, markup, fonts) {
   const iw = img.naturalWidth || img.width || slot.width
   const ih = img.naturalHeight || img.height || slot.height
   const { sx, sy, sw, sh } = computeBriefCardCrop(iw, ih, slot.width, slot.height, crop)
@@ -665,6 +672,9 @@ function drawCoverImage(ctx, img, slot, crop) {
   ctx.rect(slot.x, slot.y, slot.width, slot.height)
   ctx.clip()
   ctx.drawImage(img, sx, sy, sw, sh, slot.x, slot.y, slot.width, slot.height)
+  if (markup?.length) {
+    drawPhotoMarkupOnSlot(ctx, markup, { iw, ih, sx, sy, sw, sh, slot, fonts })
+  }
   ctx.restore()
 }
 
@@ -735,7 +745,7 @@ export function drawBriefCardOnCanvas(canvas, layout, photos = []) {
     ctx.fillRect(slot.x, slot.y, slot.width, slot.height)
     const photo = photos[slot.index]
     if (photo?.element) {
-      drawCoverImage(ctx, photo.element, { ...slot, height: slot.imageHeight }, photo.crop)
+      drawCoverImage(ctx, photo.element, { ...slot, height: slot.imageHeight }, photo.crop, photo.markup, fonts)
       const { lines, fontSize, lineHeight, pad } = slot.caption
       ctx.fillStyle = theme.cream
       ctx.font = `400 ${fontSize}px ${fonts.body}`
@@ -971,6 +981,25 @@ function formatBoardIdeaCaption(idea) {
   return idea?.placement ? `${title} · ${idea.placement}` : title
 }
 
+// Board photos that are also an idea's image (after Make idea) must not take a second slot.
+function ideaImageIdentities(boardIdeas) {
+  const identities = new Set()
+  for (const idea of boardIdeas) {
+    for (const image of normalizeReferenceImages(idea?.images)) {
+      const identity = refIdentity(image)
+      if (identity) identities.add(identity)
+    }
+  }
+  return identities
+}
+
+function boardOwnPhotoImages(board, boardIdeas) {
+  const taken = ideaImageIdentities(boardIdeas)
+  return normalizeReferenceImages(getBoardPhotos(board).map((photo) => photo.image)).filter(
+    (image) => !taken.has(refIdentity(image)),
+  )
+}
+
 function inferBoardCardPhotos(board, ideas = []) {
   const boardIdeas = getBoardIdeas({ ideaIds: board?.ideaIds || [] }, ideas)
   const eligibleNotes = []
@@ -997,11 +1026,25 @@ function inferBoardCardPhotos(board, ideas = []) {
     }
   }
 
-  const photoCount = Math.min(MAX_BRIEF_CARD_PHOTOS, eligibleNotes.length)
-  const overflowCount = photoCount > 0 ? Math.max(0, boardIdeas.length - photoCount) : 0
+  // Idea photos fill the slots first; the board's own photos fill what is left (#299).
+  const ideaPhotoCount = Math.min(MAX_BRIEF_CARD_PHOTOS, eligibleNotes.length)
+  const photoNotes = eligibleNotes.slice(0, MAX_BRIEF_CARD_PHOTOS)
+  for (const image of boardOwnPhotoImages(board, boardIdeas)) {
+    if (refKey(image)) {
+      if (photoNotes.length < MAX_BRIEF_CARD_PHOTOS) photoNotes.push('')
+      continue
+    }
+    const resolved = resolveImageRef(image)
+    if (!resolved.src) continue
+    if (!isSameOrigin(resolved.src)) skippedWebCount += 1
+    else if (photoNotes.length < MAX_BRIEF_CARD_PHOTOS) photoNotes.push('')
+  }
+
+  const photoCount = photoNotes.length
+  const overflowCount = photoCount > 0 ? Math.max(0, boardIdeas.length - ideaPhotoCount) : 0
   return {
     photoCount,
-    photoNotes: eligibleNotes.slice(0, MAX_BRIEF_CARD_PHOTOS),
+    photoNotes,
     overflowCount,
     skippedWebCount,
   }
@@ -1094,35 +1137,42 @@ export async function collectBoardCardPhotos(
   const ideaGroups = []
   let skippedWebCount = 0
 
+  // One entry per usable image: a loadable candidate, or null (skipped/offline).
+  const toCandidate = (image) => {
+    const key = refKey(image)
+    if (!key) {
+      const resolved = resolveImageRef(image)
+      if (!resolved.src) return null
+      if (!isSameOrigin(resolved.src)) {
+        skippedWebCount += 1
+        return null
+      }
+      return { image, directSrc: resolved.src }
+    }
+    const sync = resolveImageRef(image)
+    if (onlyReadyKeys && sync.status !== 'ready') return null
+    return { image, directSrc: isSameOrigin(sync.src) ? sync.src : '' }
+  }
+
   for (const idea of boardIdeas) {
     const caption = formatBoardIdeaCaption(idea)
-    const candidates = []
-    for (const image of normalizeReferenceImages(idea?.images)) {
-      const key = refKey(image)
-      if (!key) {
-        const resolved = resolveImageRef(image)
-        if (!resolved.src) continue
-        if (!isSameOrigin(resolved.src)) {
-          skippedWebCount += 1
-          continue
-        }
-        candidates.push({ image, directSrc: resolved.src })
-        continue
-      }
-      const sync = resolveImageRef(image)
-      if (onlyReadyKeys && sync.status !== 'ready') {
-        continue
-      }
-      candidates.push({ image, directSrc: isSameOrigin(sync.src) ? sync.src : '' })
-    }
+    const candidates = normalizeReferenceImages(idea?.images).map(toCandidate).filter(Boolean)
     if (candidates.length > 0) {
       ideaGroups.push({ caption, candidates })
     }
   }
 
+  // The board's own photos come after the idea heroes, one slot each (#299).
+  const photoGroups = boardOwnPhotoImages(board, boardIdeas)
+    .map(toCandidate)
+    .filter(Boolean)
+    .map((candidate) => ({ caption: '', candidates: [candidate] }))
+
   const photos = []
-  for (const group of ideaGroups) {
+  let ideaPhotoCount = 0
+  for (const group of [...ideaGroups, ...photoGroups]) {
     if (photos.length >= MAX_BRIEF_CARD_PHOTOS) break
+    const isIdeaGroup = ideaGroups.includes(group)
     for (const candidate of group.candidates) {
       let src = candidate.directSrc
       let release = () => {}
@@ -1138,7 +1188,13 @@ export async function collectBoardCardPhotos(
       try {
         const element = await loadImage(src)
         if (element) {
-          photos.push({ element, note: group.caption, crop: candidate.image.briefCrop })
+          photos.push({
+            element,
+            note: group.caption,
+            crop: candidate.image.briefCrop,
+            markup: candidate.image.includeMarkupInBrief === false ? undefined : candidate.image.markup,
+          })
+          if (isIdeaGroup) ideaPhotoCount += 1
           break
         }
       } finally {
@@ -1149,7 +1205,7 @@ export async function collectBoardCardPhotos(
 
   return {
     photos,
-    overflowCount: photos.length > 0 ? Math.max(0, boardIdeas.length - photos.length) : 0,
+    overflowCount: photos.length > 0 ? Math.max(0, boardIdeas.length - ideaPhotoCount) : 0,
     skippedWebCount,
     skippedNotice: formatSkippedWebImagesNotice(skippedWebCount),
   }

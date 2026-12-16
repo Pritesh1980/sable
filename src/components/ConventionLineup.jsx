@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react'
 import {
-  LINEUP_SOURCES,
   filterLineup,
+  grabberSupportFor,
   groupLineup,
   indexLineup,
   lineupArtistDraft,
   lineupCounts,
+  lineupSourceFor,
   parseLineup,
 } from '../data/lineup'
 import { appBaseUrl, buildGrabber } from '../data/lineupGrabber'
 import { DEFAULT_STUDIOS } from '../data/artists'
-import { curatedPicksFor } from '../data/lineupSeeds'
+import { curatedPicksFor, floorplanFor } from '../data/lineupSeeds'
 import ShowPlanView from './ShowPlanView'
 
 // The show's own artist list is 500 names in alphabetical order — useless on a
@@ -152,21 +153,16 @@ function GrabberPanel({ convention }) {
       {how && (
         <ol className="text-cream-muted/70 text-xs font-body leading-relaxed mt-1 space-y-1.5 list-decimal pl-4">
           <li>
-            <span className="text-cream">On iPhone:</span> bookmark any page in Safari, then edit that
-            bookmark — rename it &ldquo;Grab line-up&rdquo; and replace its address with the copied
-            grabber.
+            Bookmark any page in your browser, then edit the bookmark. Rename it
+            &ldquo;Grab line-up&rdquo; and replace its address with the copied grabber.
           </li>
           <li>
-            Open the show&rsquo;s artist list, then tap the bookmark (Safari address bar &rarr; the
-            bookmark). It scrolls the whole list, which takes a few seconds.
+            Open the show&rsquo;s artist list, then open the bookmark. It scrolls the whole list,
+            which takes a few seconds.
           </li>
           <li>
             Tap <span className="text-cream">Import … artists into Sable</span> when it finishes — the
             list lands in this index.
-          </li>
-          <li>
-            <span className="text-cream">On a Mac:</span> same thing, or open the browser console on the
-            artist list and paste the grabber straight in.
           </li>
         </ol>
       )}
@@ -174,10 +170,11 @@ function GrabberPanel({ convention }) {
   )
 }
 
-function ImportPanel({ convention, onImport, hasEntries, onClear }) {
+function ImportPanel({ convention, current = true, onImport, hasEntries, onClear }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
-  const sourceUrl = LINEUP_SOURCES[convention.id] || convention.url
+  const sourceUrl = lineupSourceFor(convention, { current })
+  const grabber = grabberSupportFor(convention, { current })
 
   function submit() {
     const parsed = parseLineup(text)
@@ -192,22 +189,30 @@ function ImportPanel({ convention, onImport, hasEntries, onClear }) {
 
   return (
     <div className="mt-3">
-      <GrabberPanel convention={convention} />
+      {grabber.supported && <GrabberPanel convention={convention} />}
+      {!grabber.supported && grabber.reason && (
+        <div className="mt-2 border border-ink-border rounded-xs p-3">
+          <p className="text-[0.625rem] font-mono text-cream tracking-widest uppercase">Paste this one in</p>
+          <p className="text-cream-muted/70 text-xs font-body leading-relaxed mt-1">{grabber.reason}</p>
+        </div>
+      )}
       <p className="text-cream-muted/70 text-xs font-body leading-relaxed mt-3">
-        Or do it by hand — open the show&rsquo;s{' '}
         {sourceUrl ? (
-          <a
-            href={sourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-accent hover:underline"
-          >
-            artist list
-          </a>
+          <>
+            {grabber.supported ? 'Or do it by hand — open' : 'Open'} the show&rsquo;s{' '}
+            <a
+              href={sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent hover:underline"
+            >
+              artist list
+            </a>
+            , select the names and paste them here — one artist per line, handles optional.
+          </>
         ) : (
-          'artist list'
+          <>{current ? 'Paste the line-up here' : 'Paste the past line-up here'} — one artist per line, handles optional.</>
         )}
-        , select the names and paste them here — one artist per line, handles optional.
       </p>
       <label htmlFor={`lineup-paste-${convention.id}`} className="sr-only">
         Paste the line-up
@@ -243,6 +248,7 @@ function ImportPanel({ convention, onImport, hasEntries, onClear }) {
 
 export default function ConventionLineup({
   convention,
+  current = true,
   artists = [],
   entries = [],
   attendingIds = [],
@@ -293,7 +299,7 @@ export default function ConventionLineup({
       </button>
 
       {expanded && counts.total === 0 && (
-        <ImportPanel convention={convention} onImport={onImport} hasEntries={false} onClear={onClear} />
+        <ImportPanel convention={convention} current={current} onImport={onImport} hasEntries={false} onClear={onClear} />
       )}
 
       {expanded && counts.total > 0 && (
@@ -322,6 +328,7 @@ export default function ConventionLineup({
               artists={artists}
               studios={DEFAULT_STUDIOS}
               curated={curatedPicksFor(convention.editionKey || convention.id)}
+              floorplan={floorplanFor(convention.editionKey || convention.id)}
               attendingIds={attendingIds}
               onAddArtist={onAddArtist}
               onToggleAttending={onToggleAttending}
@@ -382,6 +389,7 @@ export default function ConventionLineup({
           {importing && (
             <ImportPanel
               convention={convention}
+              current={current}
               hasEntries
               onClear={() => { onClear(); setImporting(false) }}
               onImport={(parsed) => { onImport(parsed); setImporting(false) }}

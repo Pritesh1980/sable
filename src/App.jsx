@@ -14,6 +14,7 @@ import { backend } from './backend'
 import { requestPortableExport } from './data/portableBackup'
 import { createRelayClient } from './data/imageJobs/relayClient'
 import { pendingImageJobs } from './data/imageJobs/pendingJobs'
+import { readCopilotEnabled, saveCopilotEnabled } from './data/copilotFlag'
 
 // Home stays eager — it's the first paint. Every other page is
 // route-split so the initial bundle (and the SW precache built from it) stays
@@ -27,6 +28,7 @@ const Concepts = lazy(() => import('./pages/Concepts'))
 const Settings = lazy(() => import('./pages/Settings'))
 const Help = lazy(() => import('./pages/Help'))
 const PlacementLab = lazy(() => import('./pages/PlacementLab'))
+const Copilot = lazy(() => import('./pages/Copilot'))
 
 // Gate first so the data hooks only mount for a signed-in user. Keyed by that
 // user: every collection store under the shell belongs to one identity, so a
@@ -82,6 +84,12 @@ function AppShell() {
   const [conventionWinners, setConventionWinners] = useStorage('tattoo_convention_winners', {})
   const mergedConventions = mergeConventionOverrides(conventionOverrides)
   const [backupRevision, setBackupRevision] = useState(0)
+  const [copilotEnabled, setCopilotEnabled] = useState(readCopilotEnabled)
+
+  function toggleCopilot(next) {
+    saveCopilotEnabled(next)
+    setCopilotEnabled(next)
+  }
   // Photos staged while uploads were failing upload on launch and whenever
   // the browser comes back online, not only at the next edit (#115).
   const userId = useAuth()?.user?.id
@@ -107,16 +115,29 @@ function AppShell() {
               path="/"
               element={<HomeRoute artists={artists} setArtists={setArtists} ideas={ideas} concepts={concepts} />}
             />
-            <Route path="/plan" element={<Plan artists={artists} setArtists={setArtists} ideas={ideas} />} />
+            <Route path="/plan" element={<Plan artists={artists} setArtists={setArtists} ideas={ideas} mergedConventions={mergedConventions} />} />
             {/* #220 D: Pipeline became Plan; keep old links and bookmarks working. */}
             <Route path="/pipeline" element={<Navigate to="/plan" replace />} />
-            <Route path="/gallery" element={<Gallery artists={artists} setArtists={setArtists} saved={saved} setSaved={setSaved} favourites={favourites} setFavourites={setFavourites} ideas={ideas} mergedConventions={mergedConventions} />} />
-            <Route path="/brief" element={<Brief ideas={ideas} setIdeas={setIdeas} artists={artists} mergedConventions={mergedConventions} boards={boards} setBoards={setBoards} />} />
-            <Route path="/conventions" element={<Conventions artists={artists} setArtists={setArtists} conventionOverrides={conventionOverrides} setConventionOverrides={setConventionOverrides} conventionLineups={conventionLineups} setConventionLineups={setConventionLineups} conventionWinners={conventionWinners} setConventionWinners={setConventionWinners} />} />
+            <Route path="/gallery" element={<Gallery artists={artists} setArtists={setArtists} saved={saved} setSaved={setSaved} favourites={favourites} setFavourites={setFavourites} ideas={ideas} setIdeas={setIdeas} mergedConventions={mergedConventions} />} />
+            <Route path="/brief" element={<Brief ideas={ideas} setIdeas={setIdeas} artists={artists} saved={saved} favourites={favourites} mergedConventions={mergedConventions} boards={boards} setBoards={setBoards} />} />
+            <Route path="/conventions" element={<Conventions artists={artists} setArtists={setArtists} ideas={ideas} conventionOverrides={conventionOverrides} setConventionOverrides={setConventionOverrides} conventionLineups={conventionLineups} setConventionLineups={setConventionLineups} conventionWinners={conventionWinners} setConventionWinners={setConventionWinners} />} />
             <Route path="/studios" element={<Studios artists={artists} />} />
             <Route path="/concepts" element={<Concepts concepts={concepts} setConcepts={setConcepts} commitConcepts={commitConcepts} artists={artists} ideas={ideas} setIdeas={setIdeas} backupOwnerId={ownerId} onExportBackup={exportFullLibrary} backupRevision={backupRevision} ownerScope={backend.ownerScope} blobs={backend.blobs} relay={relay} journal={pendingImageJobs} />} />
             <Route path="/boards" element={<Navigate to="/brief?tab=boards" replace />} />
             <Route path="/help" element={<Help />} />
+            {/* #189 spike: experimental read-only Q&A behind a Settings flag. */}
+            <Route
+              path="/copilot"
+              element={(
+                <Copilot
+                  enabled={copilotEnabled}
+                  artists={artists}
+                  ideas={ideas}
+                  mergedConventions={mergedConventions}
+                  conventionLineups={conventionLineups}
+                />
+              )}
+            />
             {/* #195 spike: unlinked lab page for the 3D placement view. */}
             <Route path="/lab/placement" element={<PlacementLab />} />
             <Route
@@ -138,6 +159,8 @@ function AppShell() {
                   setFavourites={setFavourites}
                   conventionOverrides={conventionOverrides}
                   setConventionOverrides={setConventionOverrides}
+                  copilotEnabled={copilotEnabled}
+                  onToggleCopilot={toggleCopilot}
                 />
               )}
             />
@@ -153,7 +176,7 @@ function AppShell() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
-        <Nav />
+        <Nav copilotEnabled={copilotEnabled} />
       </UndoProvider>
     </div>
   )

@@ -64,6 +64,12 @@ describe('Settings page', () => {
   })
 
   // #220: text size is set here, not from unlabelled chips in the nav.
+  it('offers the duplicate photo check (#210), which changes nothing until asked', () => {
+    renderSettings()
+    expect(screen.getByRole('region', { name: 'Duplicate photos' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Check for duplicates' })).toBeInTheDocument()
+  })
+
   it('switches the text size from Appearance, in words', () => {
     localStorage.clear()
     renderSettings()
@@ -86,6 +92,25 @@ describe('Settings page', () => {
       renderSettings({}, { user: { id: 'A', email: 'a@example.test' }, signOut: noop })
       expect(screen.getByText(/cloud-stored library syncs/i)).toBeInTheDocument()
     } finally { backend.kind = original }
+  })
+
+  it('toggles the experimental Sable Copilot flag on and off per device (#189)', () => {
+    localStorage.clear()
+    renderSettings()
+    const offButton = screen.getByRole('button', { name: 'Off' })
+    const onButton = screen.getByRole('button', { name: 'On' })
+    expect(offButton).toHaveAttribute('aria-pressed', 'true')
+    expect(onButton).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByRole('link', { name: 'Open Copilot' })).toBeNull()
+
+    fireEvent.click(onButton)
+    expect(localStorage.getItem('tattoo_copilot_enabled')).toBe('1')
+    expect(onButton).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('link', { name: 'Open Copilot' })).toHaveAttribute('href', '/copilot')
+
+    fireEvent.click(offButton)
+    expect(localStorage.getItem('tattoo_copilot_enabled')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open Copilot' })).toBeNull()
   })
 })
 

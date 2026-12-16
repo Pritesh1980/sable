@@ -117,7 +117,6 @@ export default function Login() {
                 type="email"
                 autoComplete="username"
                 required
-                autoFocus
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full min-h-11 bg-ink-muted border border-ink-border rounded-xs px-3 py-2 text-sm text-cream outline-hidden focus:border-cream-muted/50 font-mono placeholder-cream-muted/40"

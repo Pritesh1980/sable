@@ -298,6 +298,24 @@ Add one result per angle. They are then ordinary variants: rate them, mark the b
 compare 12 cm with 18 cm. Add them on the device that holds your library (AirDrop the
 PNGs to the iPhone first), because device-local builds don't sync.
 
+## Demo and guide renders
+
+[`render-demo-guide.py`](../scripts/blender/render-demo-guide.py) ([#194](https://github.com/Pritesh1980/sable/issues/194)) regenerates the fictional on-body WebP images committed under `docs/images/` for the README and Concepts guide:
+
+```sh
+npm run render:demo-guide
+```
+
+It reads **only** the fictional designs in `public/models/designs/` (never real artists' work, personal concepts, or `~/.config/sable/render-body.json`) and passes fixed seeds and settings:
+
+| Output (`docs/images/`) | Source (`public/models/designs/`) | Placement / View / White point |
+|---|---|---|
+| `demo-on-body-hero.webp` | `hourglass.webp` | `upper-arm`, `outer`, `10 cm`, `warm-brown`, `close-up`, `--white-point 0.76` |
+| `demo-on-body-upper.webp` | `tiger.webp` | `upper-arm`, `outer`, `11 cm`, `light-warm-brown`, `close-up`, `--white-point 0.74` |
+| `demo-on-body-forearm.webp` | `koi.webp` | `forearm`, `inner`, `7 cm`, `warm-brown`, `close-up`, `--white-point 0.74` |
+
+Each shot renders with `--ink healed`, `--seed 194`, `--mh-sex 1.0`, `64` Cycles samples at `1024 px`, and converts to WebP (`quality 86`) in a staging directory via Blender (`Standard` / `None` view transform), replacing `docs/images/` atomically only after every shot succeeds. Regenerating the default `docs/images/` assets requires MakeHuman data (`3dobjs/base.obj` under `~/src/makehuman` or `--makehuman-data DIR`); `--body parametric` only runs when explicitly requested or when writing to a custom `--out-dir`. Pass `--only hero,upper,forearm` to re-render a subset, or `--dry-run` to print commands.
+
 ## Interactive option: a Blender MCP
 
 To tweak a scene by chat instead of re-running the script, connect an MCP client
@@ -778,3 +796,10 @@ nobody has held one yet.
   wide, and it cost either every frame (a GPU blur: the settle test timed out under
   software WebGL) or 150–700 ms of main thread after each resize (a CPU blur, measured on
   a Mac). Side by side on the phone, the two looked the same.
+
+## Relief STL prep
+
+To check manifoldness, decimate dense relief STLs, add a thicker base or border frame,
+and render a lit filament preview on a Mac before slicing, see
+[`scripts/blender/relief-prep.py`](../scripts/blender/relief-prep.py) and
+[docs/BLENDER-RELIEF.md](BLENDER-RELIEF.md).

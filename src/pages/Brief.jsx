@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, useRef } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, useRef } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { backend } from '../backend'
 import { takeConceptIdeaHandoff } from '../data/conceptIdeaHandoff'
@@ -7,17 +7,30 @@ import PlacementSelect from '../components/PlacementSelect'
 import StyleTagPicker from '../components/StyleTagPicker'
 import Logo from '../components/Logo'
 import BoardsSection from '../components/BoardsSection'
-import { getBoardCover } from '../data/boards'
+import { getBoardCover, addIdeaToBoard } from '../data/boards'
 import ArtistImage from '../components/ArtistImage'
 import ReliefStlDrawer from '../components/ReliefStlDrawer'
 import ArmPlacementDrawer from '../components/ArmPlacementDrawer'
 import { limbFor } from '../data/placement3d'
 import GeneratedArtworkNotice from '../components/GeneratedArtworkNotice'
-import { IDEA_STATUSES, matchArtistsToIdea } from '../data/brief'
+import { IDEA_STATUSES } from '../data/brief'
 import { shareOrDownloadBriefCard } from '../data/briefCard'
 import usePreparedBriefCard from '../hooks/usePreparedBriefCard'
 import BriefCardPreview from '../components/BriefCardPreview'
-import { moveReferenceImage, referenceOccurrenceIdentity, setReferenceCrop, setReferenceNote } from '../data/referenceImages'
+import PhotoMarkupModal from '../components/PhotoMarkupModal'
+import LibraryPhotoPicker from '../components/LibraryPhotoPicker'
+import MatchIdeaPhotos from '../components/MatchIdeaPhotos'
+import { buildLibraryPhotoItems, buildPhotosIdeaDraft } from '../data/wallIdeas'
+import { buildWallItems } from '../data/wall'
+import { randomId } from '../data/randomId'
+import {
+  moveReferenceImage,
+  referenceOccurrenceIdentity,
+  setReferenceCrop,
+  setReferenceMarkup,
+  setReferenceMarkupOnCard,
+  setReferenceNote,
+} from '../data/referenceImages'
 import { buildIdeaBrief } from '../data/export'
 import { compressImages } from '../hooks/useImageUpload'
 import { stageImageRefs, withStagedImages } from '../data/imageStaging'
@@ -30,9 +43,10 @@ import { analyzeIdeaImageWithGemini } from '../data/screenshotIntake'
 import {
   buildMatchRationale,
   getImageNote,
-  matchArtistsForIdea,
   normalizeReferenceImages,
 } from '../data/planning'
+import { CLOSE_IN_LOOK_Z, rankArtistsForIdeaPhotos } from '../data/ideaMatch'
+import useIdeaPhotoVectors from '../hooks/useIdeaPhotoVectors'
 import { itemIdentity } from '../data/undoableRemoval'
 import { activateOnKey } from '../a11y/activate'
 import EmptyState from '../components/EmptyState'
@@ -109,7 +123,7 @@ function ExampleIdea() {
   )
 }
 
-function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestoreImages, artists, mergedConventions = [] }) {
+function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestoreImages, artists, saved = [], favourites = [], mergedConventions = [] }) {
   const [draft, setDraft] = useState({ status: 'idea', ...idea, images: normalizeReferenceImages(idea.images) })
   // Which fields the user has actually edited this session (#63). `draft` is a
   // one-time snapshot that never reconciles with `idea` — anything that
@@ -121,11 +135,32 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   // itself — this composer never had an opinion on it.
   const touchedRef = useRef(new Set())
   const touch = (field) => touchedRef.current.add(field)
+  // Track manual list edits separately from pure library appends so adding
+  // photos or linked artists from the library merges onto current record state
+  // on save instead of overwriting an external restore or sync (#63).
+  const manualImagesTouchedRef = useRef(false)
+  const libraryAddedImagesRef = useRef([])
+  const touchImages = () => {
+    manualImagesTouchedRef.current = true
+    touch('images')
+  }
+  const manualArtistsTouchedRef = useRef(false)
+  const libraryAddedArtistsRef = useRef([])
+  const touchArtists = () => {
+    manualArtistsTouchedRef.current = true
+    touch('linkedArtists')
+  }
   const [newImage, setNewImage] = useState('')
   const [copied, setCopied] = useState(false)
   const [shareState, setShareState] = useState('idle')
   const [shareNote, setShareNote] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [markupIndex, setMarkupIndex] = useState(null)
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const hasLibraryPhotos = useMemo(
+    () => buildLibraryPhotoItems({ artists, saved, favourites }).length > 0,
+    [artists, saved, favourites]
+  )
   const card = usePreparedBriefCard(draft, artists)
   useEffect(() => {
     if (shareState !== 'download') return
@@ -190,10 +225,15 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
     }
   }
 
-  const matches = matchArtistsForIdea(draft, artists)
-  const suggested = matchArtistsToIdea(draft, artists).filter(
-    (a) => !draft.linkedArtists?.includes(a.id)
+  const draftIdeaPhotos = useMemo(() => [{ images: draft.images }], [draft.images])
+  const photos = useIdeaPhotoVectors(artists, draftIdeaPhotos)
+  const matches = useMemo(
+    () => rankArtistsForIdeaPhotos(draft, artists, photos.getVec),
+    [draft, artists, photos.getVec]
   )
+  const hasVisualRanking = matches.some((m) => m.visualZ !== undefined)
+  const displayedMatches = matches.slice(0, 8)
+  const displayedMatchIds = new Set(displayedMatches.map((m) => m.artist.id))
 
   function toggleTag(tag) {
     touch('tags')
@@ -204,7 +244,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   }
 
   function toggleArtist(id) {
-    touch('linkedArtists')
+    touchArtists()
     setDraft((d) => ({
       ...d,
       linkedArtists: d.linkedArtists?.includes(id)
@@ -218,7 +258,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   function appendImage(url, note = '') {
     setUploading(true)
     const staging = withStagedImages([url], { userId, scope: 'ideas', id: idea.id || 'misc' }, ([key]) => {
-      touch('images')
+      touchImages()
       setDraft((d) => ({ ...d, images: [...(d.images || []), key ? { key, note } : { url, note }] }))
     })
     void Promise.resolve(staging).finally(() => setUploading(false))
@@ -243,7 +283,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
         scope: 'ideas',
         id: idea.id || 'misc',
       })
-      touch('images')
+      touchImages()
       setDraft((d) => ({
         ...d,
         images: [...(d.images || []), ...refs.map((ref) => ({ ...ref, note: '' }))],
@@ -262,7 +302,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   const { remove: removeImage, commit: commitImageRemoval } = useUndoableRemoval(
     images,
     (updater) => {
-      touch('images')
+      touchImages()
       setDraft((d) => ({ ...d, images: updater(normalizeReferenceImages(d.images)) }))
     },
     {
@@ -282,19 +322,29 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
   )
 
   function updateImageNote(index, note) {
-    touch('images')
+    touchImages()
     setDraft((d) => ({ ...d, images: setReferenceNote(d.images, index, note) }))
   }
 
   function moveImage(from, to) {
-    touch('images')
+    touchImages()
     setDraft((d) => ({ ...d, images: moveReferenceImage(d.images, from, to) }))
     requestAnimationFrame(() => document.getElementById(`${composerId}-reference-${to}`)?.focus())
   }
 
   function updateCrop(index, crop) {
-    touch('images')
+    touchImages()
     setDraft((d) => ({ ...d, images: setReferenceCrop(d.images, index, crop) }))
+  }
+
+  function updateMarkup(index, marks, includeMarkupInBrief) {
+    touchImages()
+    setDraft((d) => ({ ...d, images: setReferenceMarkup(d.images, index, marks, { includeMarkupInBrief }) }))
+  }
+
+  function updateMarkupOnCard(index, include) {
+    touchImages()
+    setDraft((d) => ({ ...d, images: setReferenceMarkupOnCard(d.images, index, include) }))
   }
 
   function save() {
@@ -308,11 +358,21 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
       // Only what this session actually touched (#63) — an untouched field
       // resolves against whatever is latest at commit time, not this stale
       // snapshot of it.
-      const patch = {}
-      for (const field of touchedRef.current) {
-        patch[field] = field === 'images' ? normalizedImages : draft[field]
-      }
-      onSave(id, (current) => ({ ...current, ...patch }))
+      onSave(id, (current) => {
+        const patch = {}
+        for (const field of touchedRef.current) {
+          if (field === 'images' && !manualImagesTouchedRef.current) {
+            patch.images = [...normalizeReferenceImages(current?.images), ...libraryAddedImagesRef.current]
+          } else if (field === 'linkedArtists' && !manualArtistsTouchedRef.current) {
+            patch.linkedArtists = [
+              ...new Set([...(current?.linkedArtists || []), ...libraryAddedArtistsRef.current]),
+            ]
+          } else {
+            patch[field] = field === 'images' ? normalizedImages : draft[field]
+          }
+        }
+        return { ...current, ...patch }
+      })
     }
     // The draft removal has just become permanent, and this modal is closing —
     // hand any live undo offer to the saved idea so it outlives us (#57).
@@ -340,6 +400,31 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
     appendImage(picture.imageUrl, picture.title)
   }
 
+  function addLibraryPhotos({ images: pickedImages, artistIds = [] }) {
+    if (pickedImages.length > 0) {
+      libraryAddedImagesRef.current = [...libraryAddedImagesRef.current, ...pickedImages]
+      touch('images')
+    }
+    const currentArtists = draft.linkedArtists || []
+    const addedArtists = artistIds.filter(
+      (id) => !currentArtists.includes(id) && !libraryAddedArtistsRef.current.includes(id)
+    )
+    if (addedArtists.length > 0) {
+      libraryAddedArtistsRef.current = [...libraryAddedArtistsRef.current, ...addedArtists]
+      touch('linkedArtists')
+    }
+    setDraft((d) => {
+      const existingArtists = d.linkedArtists || []
+      const nextAdded = artistIds.filter((id) => !existingArtists.includes(id))
+      return {
+        ...d,
+        images: [...normalizeReferenceImages(d.images), ...pickedImages],
+        ...(nextAdded.length > 0 ? { linkedArtists: [...existingArtists, ...nextAdded] } : {}),
+      }
+    })
+    setLibraryOpen(false)
+  }
+
   async function copyBrief() {
     await navigator.clipboard.writeText(buildIdeaBrief(draft, artists))
     setCopied(true)
@@ -363,7 +448,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
 
   return (
     <>
-    <div inert={previewOpen || undefined} aria-hidden={previewOpen || undefined} className="fixed inset-0 top-[var(--nav-top)] z-50 bg-ink-black flex flex-col animate-fade-in overflow-y-auto">
+    <div inert={previewOpen || markupIndex !== null || libraryOpen || undefined} aria-hidden={previewOpen || markupIndex !== null || libraryOpen || undefined} className="fixed inset-0 top-[var(--nav-top)] z-50 bg-ink-black flex flex-col animate-fade-in overflow-y-auto">
       <div className="px-5 pt-safe-top pt-6 pb-2 border-b border-ink-border sticky top-0 bg-ink-black z-10">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <button onClick={onClose} className="min-h-11 text-cream-muted hover:text-cream text-sm tracking-widest uppercase">
@@ -486,10 +571,12 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
                     <span className="pointer-events-none absolute left-1 top-1 z-10 max-w-[calc(100%_-_3.25rem)] bg-ink-black/90 px-2 py-1 text-xs text-cream">
                       {!card.prepared ? 'Checking card…' : (() => {
                         const at = card.prepared.photos.findIndex((photo) => photo.sourceIndex === index)
-                        if (at !== -1) return `Card ${at + 1}`
-                        if (card.prepared.skippedWebIndices.includes(index)) return 'Web link · not on card'
-                        if (card.prepared.unavailableIndices.includes(index)) return 'Unavailable · not on card'
-                        return 'Extra reference'
+                        const markCount = image.markup?.length || 0
+                        const markSuffix = markCount ? ` · ${markCount} mark${markCount === 1 ? '' : 's'}` : ''
+                        if (at !== -1) return `Card ${at + 1}${markSuffix}`
+                        if (card.prepared.skippedWebIndices.includes(index)) return `Web link · not on card${markSuffix}`
+                        if (card.prepared.unavailableIndices.includes(index)) return `Unavailable · not on card${markSuffix}`
+                        return `Extra reference${markSuffix}`
                       })()}
                     </span>
                     <RefImage
@@ -524,6 +611,14 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
                     </button>
                   </div>
                   <div className="border-t border-ink-border px-2">
+                    <button
+                      type="button"
+                      onClick={() => setMarkupIndex(index)}
+                      aria-label={`Mark up reference ${index + 1}`}
+                      className="min-h-11 w-full border-b border-ink-border text-xs text-cream-muted hover:text-cream"
+                    >
+                      {image.markup?.length ? `Mark up (${image.markup.length})` : 'Mark up'}
+                    </button>
                     <button onClick={() => moveImage(index, 0)} disabled={index === 0}
                       aria-label={`Make reference ${index + 1} the cover`}
                       className="min-h-11 w-full text-xs text-cream-muted hover:text-cream disabled:opacity-40">
@@ -552,7 +647,7 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
           <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={addFiles} />
           <div className="flex gap-2">
             <input
-              className="flex-1 bg-ink-muted border border-ink-border rounded-xs px-3 py-2 text-sm text-cream outline-hidden focus:border-cream-muted/50 font-mono placeholder-cream-muted/60"
+              className="flex-1 min-w-0 bg-ink-muted border border-ink-border rounded-xs px-3 py-2 text-sm text-cream outline-hidden focus:border-cream-muted/50 font-mono placeholder-cream-muted/60"
               placeholder="Paste image URL…"
               value={newImage}
               onChange={(e) => setNewImage(e.target.value)}
@@ -569,108 +664,120 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
               Add
             </button>
           </div>
+          {hasLibraryPhotos && (
+            <button
+              type="button"
+              onClick={() => setLibraryOpen(true)}
+              className="mt-2 min-h-11 w-full rounded-xs border border-ink-border bg-ink-muted px-3 py-2 font-mono text-sm text-cream hover:border-cream-muted/50 transition-colors focus-visible:outline-2 focus-visible:outline-cream"
+            >
+              Choose from Wall &amp; Favourites
+            </button>
+          )}
         </div>
+
+        <MatchIdeaPhotos {...photos} className="" />
 
         {/* Ranked matches */}
         {matches.length > 0 && (
           <div>
             <p className="text-xs font-mono text-accent tracking-widest uppercase mb-2">Artist match view</p>
-            <p className="text-cream-muted/90 text-[0.6875rem] font-mono mb-3">Ranked by shared styles, then your artist rank.</p>
-            <div className="space-y-2">
-              {matches.slice(0, 8).map(({ artist, overlapTags }) => {
-                const linked = draft.linkedArtists?.includes(artist.id)
+            <p className="text-cream-muted/90 text-[0.6875rem] font-mono mb-3">
+              {hasVisualRanking
+                ? (draft.tags?.length > 0
+                  ? 'Ranked by shared styles and look, then your artist rank.'
+                  : 'Ranked by look, then your artist rank.')
+                : 'Ranked by shared styles, then your artist rank.'}
+            </p>
+            <ol aria-label="Matching artists" className="space-y-2">
+              {displayedMatches.map(({ artist, overlapTags, visualZ = 0, closestImage }) => {
+                const linked = Boolean(draft.linkedArtists?.includes(artist.id))
+                const closeInLook = visualZ >= CLOSE_IN_LOOK_Z
+                const thumb = (visualZ > 0 && closestImage) || artist.images?.[0]
+                const rationale = buildMatchRationale(draft, { artist, overlapTags })
+                const conventions = mergedConventions.filter((c) => c.attendingArtistIds.includes(artist.id))
                 return (
-                  <button
-                    key={artist.id}
-                    onClick={() => toggleArtist(artist.id)}
-                    className={`w-full text-left p-3 rounded-xs text-sm transition-colors border ${
-                      linked
-                        ? 'border-accent/50 bg-accent/5 text-cream'
-                        : 'border-ink-border text-cream-muted hover:border-cream-muted/50'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3">
-                      {artist.images?.[0] && (
-                        <span className="w-12 h-14 rounded-xs overflow-hidden shrink-0">
-                          <ArtistImage src={artist.images[0]} label={artist.name || `@${artist.handle}`} className="w-full h-full object-cover" monogramClassName="text-xl" />
-                        </span>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="font-display text-lg leading-tight truncate">{artist.name || `@${artist.handle}`}</p>
-                          <span className="font-mono text-[0.6875rem] text-accent shrink-0">{overlapTags.length} match</span>
-                        </div>
-                        <p className="font-mono text-[0.6875rem] text-cream-muted/70 mt-1">#{artist.rank}</p>
-                        {(() => {
-                          const rationale = buildMatchRationale(draft, { artist, overlapTags })
-                          return rationale ? (
+                  <li key={artist.id}>
+                    <button
+                      type="button"
+                      aria-pressed={linked}
+                      onClick={() => toggleArtist(artist.id)}
+                      className={`w-full text-left p-3 rounded-xs text-sm transition-colors border ${
+                        linked
+                          ? 'border-accent/50 bg-accent/5 text-cream'
+                          : 'border-ink-border text-cream-muted hover:border-cream-muted/50'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        {thumb && (
+                          <span className="w-12 h-14 rounded-xs overflow-hidden shrink-0">
+                            <ArtistImage src={thumb} label={artist.name || `@${artist.handle}`} className="w-full h-full object-cover" monogramClassName="text-xl" />
+                          </span>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="font-display text-lg leading-tight truncate">{artist.name || `@${artist.handle}`}</p>
+                            {overlapTags.length > 0 && (
+                              <span className="font-mono text-[0.6875rem] text-accent shrink-0">{overlapTags.length} match</span>
+                            )}
+                          </div>
+                          {(linked || artist.rank != null || closeInLook) && (
+                            <p className="flex flex-wrap items-center gap-x-2 font-mono text-[0.6875rem] text-cream-muted mt-1">
+                              {linked && <span className="text-accent uppercase">Linked</span>}
+                              {artist.rank != null && <span className="text-cream-muted/70">#{artist.rank}</span>}
+                              {closeInLook && <span>Close in look</span>}
+                            </p>
+                          )}
+                          {rationale && (
                             <p className="font-body text-[0.8125rem] text-cream-muted/80 leading-snug mt-1">{rationale}</p>
-                          ) : null
-                        })()}
-                        {(() => {
-                          const conventions = mergedConventions.filter((c) => c.attendingArtistIds.includes(artist.id))
-                          return conventions.length > 0 ? (
+                          )}
+                          {conventions.length > 0 && (
                             <p className="font-mono text-[0.625rem] text-accent/70 tracking-widest mt-1 truncate">
                               ◎ {conventions.map((c) => c.name).join(' · ')}
                             </p>
-                          ) : null
-                        })()}
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          {overlapTags.map((tag) => <TagPill key={tag} tag={tag} active small />)}
+                          )}
+                          {overlapTags.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              {overlapTags.map((tag) => <TagPill key={tag} tag={tag} active small />)}
+                            </div>
+                          )}
                         </div>
                       </div>
-                    </div>
-                  </button>
+                    </button>
+                  </li>
                 )
               })}
-            </div>
-          </div>
-        )}
-
-        {/* Suggested artists based on tag match */}
-        {suggested.length > 0 && matches.length === 0 && (
-          <div>
-            <p className="text-xs font-mono text-accent tracking-widest uppercase mb-2">Suggested artists</p>
-            <p className="text-cream-muted/90 text-[0.6875rem] font-mono mb-3">Based on style tag overlap — tap to link</p>
-            <div className="space-y-1">
-              {suggested.map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() => toggleArtist(a.id)}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xs text-sm font-body transition-colors border border-accent/20 text-cream-muted hover:border-accent/50 hover:text-cream"
-                >
-                  {a.images?.[0] && <span className="w-6 h-6 rounded-xs overflow-hidden shrink-0"><ArtistImage src={a.images[0]} label={a.name || `@${a.handle}`} className="w-full h-full object-cover" monogramClassName="text-xs" /></span>}
-                  {a.name || `@${a.handle}`}
-                </button>
-              ))}
-            </div>
+            </ol>
           </div>
         )}
 
         <div>
           <p className="text-xs font-mono text-cream-muted tracking-widest uppercase mb-3">Linked Artists</p>
-          {draft.linkedArtists?.length === 0 && suggested.length === 0 && (
+          {!draft.linkedArtists?.length && matches.length === 0 && (!photos.missing || photos.unreadable === photos.missing) && !photos.progress && (
             <p className="text-cream-muted/60 text-xs font-mono mb-2">Add style tags above to get artist suggestions.</p>
           )}
           <div className="space-y-1">
             {artists.filter((a) => draft.linkedArtists?.includes(a.id)).map((a) => (
               <button
                 key={a.id}
+                type="button"
+                aria-pressed={true}
                 onClick={() => toggleArtist(a.id)}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xs text-sm font-body transition-colors border border-accent/40 bg-accent/5 text-cream"
               >
                 {a.images?.[0] && <span className="w-6 h-6 rounded-xs overflow-hidden shrink-0"><ArtistImage src={a.images[0]} label={a.name || `@${a.handle}`} className="w-full h-full object-cover" monogramClassName="text-xs" /></span>}
-                {a.name || `@${a.handle}`}
+                <span className="min-w-0 truncate">{a.name || `@${a.handle}`}</span>
               </button>
             ))}
-            {artists.filter((a) => !draft.linkedArtists?.includes(a.id) && !suggested.find((s) => s.id === a.id)).map((a) => (
+            {artists.filter((a) => !draft.linkedArtists?.includes(a.id) && !displayedMatchIds.has(a.id)).map((a) => (
               <button
                 key={a.id}
+                type="button"
+                aria-pressed={false}
                 onClick={() => toggleArtist(a.id)}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xs text-sm font-body transition-colors border border-ink-border text-cream-muted hover:border-cream-muted/50"
               >
                 {a.images?.[0] && <span className="w-6 h-6 rounded-xs overflow-hidden shrink-0"><ArtistImage src={a.images[0]} label={a.name || `@${a.handle}`} className="w-full h-full object-cover" monogramClassName="text-xs" /></span>}
-                {a.name || `@${a.handle}`}
+                <span className="min-w-0 truncate">{a.name || `@${a.handle}`}</span>
               </button>
             ))}
           </div>
@@ -690,20 +797,48 @@ function IdeaModal({ idea, isNew = !idea.id, onClose, onSave, onDelete, onRestor
       hint="Best with a flat design: a photo of a tattoo already on skin goes on whole, background and all."
     />
     {previewOpen && <BriefCardPreview {...card} images={images} onClose={() => setPreviewOpen(false)}
-      onRefresh={card.refresh} onCrop={updateCrop} onShare={shareBriefImage} shareState={shareState} shareNote={shareNote} />}
+      onRefresh={card.refresh} onCrop={updateCrop} onToggleMarkup={updateMarkupOnCard} onShare={shareBriefImage} shareState={shareState} shareNote={shareNote} />}
+    {markupIndex !== null && images[markupIndex] && (
+      <PhotoMarkupModal
+        key={`${composerId}-markup-${markupIndex}`}
+        image={images[markupIndex]}
+        index={markupIndex}
+        onApply={(marks, includeInBrief) => {
+          updateMarkup(markupIndex, marks, includeInBrief)
+          setMarkupIndex(null)
+        }}
+        onClose={() => setMarkupIndex(null)}
+      />
+    )}
+    {libraryOpen && (
+      <LibraryPhotoPicker
+        artists={artists}
+        saved={saved}
+        favourites={favourites}
+        existingImages={images}
+        linkedArtists={draft.linkedArtists || []}
+        onAdd={addLibraryPhotos}
+        onClose={() => setLibraryOpen(false)}
+      />
+    )}
     </>
   )
 }
 
 const BLANK_IDEA = { title: '', description: '', tags: [], placement: '', images: [], linkedArtists: [], status: 'idea' }
 
-export default function Brief({ ideas, setIdeas, artists, mergedConventions = [], boards = [], setBoards = () => {}, ownerScope = backend.ownerScope }) {
+export default function Brief({ ideas, setIdeas, artists, saved = [], favourites = [], mergedConventions = [], boards = [], setBoards = () => {}, ownerScope = backend.ownerScope }) {
   const [searchParams] = useSearchParams()
   const location = useLocation()
   const navigate = useNavigate()
   const userId = useAuth()?.user?.id
   const [modal, setModal] = useState(null)
   const [statusFilter, setStatusFilter] = useState(null)
+  // Make idea from a board: the board waits here while the idea editor is open,
+  // then reopens (reopenBoardId) whether the idea was saved or cancelled.
+  const [pendingBoardId, setPendingBoardId] = useState(null)
+  const [reopenBoardId, setReopenBoardId] = useState(null)
+  const wallItems = useMemo(() => buildWallItems(artists, { saved }), [artists, saved])
   // Deep links (?tab=boards) land on the Boards tab; afterwards plain state.
   const [tab, setTab] = useState(() => (searchParams.get('tab') === 'boards' ? 'boards' : 'ideas'))
 
@@ -779,6 +914,31 @@ export default function Brief({ ideas, setIdeas, artists, mergedConventions = []
     setModal(null)
   }
 
+  function startBoardIdea(board, items) {
+    const draft = buildPhotosIdeaDraft(items, { id: randomId() })
+    if (!draft) return
+    setPendingBoardId(board.id)
+    setModal({ idea: draft, isNew: true })
+  }
+
+  function finishBoardIdea() {
+    setReopenBoardId(pendingBoardId)
+    setPendingBoardId(null)
+  }
+
+  function saveBoardIdea(id, record) {
+    saveIdea(id, record)
+    setBoards((prev) => prev.map((b) => (b.id === pendingBoardId ? addIdeaToBoard(b, id) : b)))
+    finishBoardIdea()
+  }
+
+  function closeIdeaModal() {
+    setModal(null)
+    if (pendingBoardId) finishBoardIdea()
+  }
+
+  const clearReopen = useCallback(() => setReopenBoardId(null), [])
+
   function deleteIdea(id) {
     setIdeas((prev) => prev.filter((i) => i.id !== id))
   }
@@ -842,7 +1002,12 @@ export default function Brief({ ideas, setIdeas, artists, mergedConventions = []
           setBoards={setBoards}
           ideas={ideas}
           artists={artists}
-          onGoToIdeas={() => setTab('ideas')}
+          favourites={favourites}
+          saved={saved}
+          wallItems={wallItems}
+          onMakeIdea={startBoardIdea}
+          reopenBoardId={reopenBoardId}
+          onReopened={clearReopen}
         />
       ) : (
       <>
@@ -904,11 +1069,13 @@ export default function Brief({ ideas, setIdeas, artists, mergedConventions = []
           key={modal.idea.id || 'new'}
           idea={modal.idea}
           isNew={modal.isNew}
-          onClose={() => setModal(null)}
-          onSave={saveIdea}
+          onClose={closeIdeaModal}
+          onSave={pendingBoardId ? saveBoardIdea : saveIdea}
           onRestoreImages={restoreIdeaImages}
           onDelete={deleteIdea}
           artists={artists}
+          saved={saved}
+          favourites={favourites}
           mergedConventions={mergedConventions}
         />
       )}

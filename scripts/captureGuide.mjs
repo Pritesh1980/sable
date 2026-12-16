@@ -10,6 +10,10 @@ const output = fileURLToPath(new URL('../public/guide/', import.meta.url))
 const board = { id: 'guide-board', name: 'Botanical studies',
   description: 'Fern, moon and geometric reference studies',
   ideaIds: ['demo-idea-forest', 'demo-idea-eclipse'], cover: '',
+  // Fictional demo photos only; refs are base-relative static paths (#299).
+  photos: ['mora.blackfern/magnolia', 'mora.blackfern/grasses', 'vesper_noctis/marble',
+    'vesper_noctis/staircase', 'hexen_atlas/koi', 'ferrum_line/shoulder'].map((path, i) => (
+    { id: `guide-photo-${i}`, image: `images/demo/${path}-v4.webp`, addedAt: 1790000000000 - i * 1000 })),
   createdAt: '2026-10-01T12:00:00.000Z', updatedAt: '2026-10-01T12:00:00.000Z' }
 const storage = Object.fromEntries(['tattoo_boards', 'tattoo_remote_boards']
   .map((key) => [key, JSON.stringify([board])]))
@@ -69,6 +73,11 @@ try {
     } else {
       for (const [path, name] of [['/plan', 'plan'], ['/conventions', 'conventions'],
         ['/studios', 'studios'], ['/help', 'help-overview'], ['/brief', 'brief-list']]) {
+        // Plan's rows show reach (#293): Mora is marked attending UK Tattoo
+        // Fest 2027 for this shot only, so Radar's shot stays as it was.
+        const attending = name === 'plan' ? JSON.stringify({ 'uk-tattoo-fest@2027': ['mora.blackfern'] }) : null
+        await page.evaluate((value) => (value ? localStorage.setItem('tattoo_convention_attending', value)
+          : localStorage.removeItem('tattoo_convention_attending')), attending)
         await page.goto(path)
         await capture(page, name)
       }
@@ -77,6 +86,9 @@ try {
       await page.goto('/brief?tab=boards')
       await capture(page, 'boards-list')
       await page.getByRole('button', { name: /Botanical studies/ }).click()
+      // The photos are the subject: scroll the Photos section to the top.
+      await page.getByText(/^Photos \(/).evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await page.getByText(/^Photos \(/).evaluate((el) => { for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollTop) { p.scrollTop -= 140; break } })
       await capture(page, 'board-editor')
       await page.goto('/gallery')
       for (const [label, name] of [['Filmstrip view', 'gallery-filmstrip'], ['Grid view', 'gallery-grid'],
@@ -92,6 +104,19 @@ try {
         }
         await capture(page, name)
       }
+      // Compare finalists (#293): the botanical idea's finalists, as Plan links
+      // them. Mora is marked attending UK Tattoo Fest 2027 (the toggle Radar
+      // writes), and Vesper's seeded London trip shows as a guest spot.
+      await page.evaluate(() => localStorage.setItem('tattoo_convention_attending',
+        JSON.stringify({ 'uk-tattoo-fest@2027': ['mora.blackfern'] })))
+      await page.goto('/gallery?view=compare&idea=demo-idea-forest&artists=mora.blackfern%2Cvesper_noctis%2Chexen_atlas')
+      await page.getByText('Finalists for', { exact: true }).evaluate((el) => {
+        el.scrollIntoView({ block: 'start' })
+        window.scrollBy(0, -110)
+      })
+      await capture(page, 'compare-finalists')
+      await page.evaluate(() => localStorage.removeItem('tattoo_convention_attending'))
+      await page.goto('/gallery')
       await page.getByRole('button', { name: 'Grid view', exact: true }).click()
       await page.getByText('Mora Vane', { exact: true }).first().click()
       await capture(page, 'artist-detail')

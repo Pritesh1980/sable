@@ -59,6 +59,19 @@ describe('saved photos on the wall', () => {
     expect(screen.getByRole('button', { name: 'Give this an artist' })).toBeInTheDocument()
   })
 
+  it('keeps keyboard focus in the picker opened for a saved photo', () => {
+    renderWall('/gallery?photo=s:s1')
+    const trigger = screen.getByRole('button', { name: 'Give this an artist' })
+    fireEvent.click(trigger)
+    const picker = screen.getByRole('combobox', { name: 'Choose an artist' })
+    expect(picker).toHaveFocus()
+
+    fireEvent.keyDown(picker, { key: 'Escape' })
+    expect(screen.queryByRole('combobox', { name: 'Choose an artist' })).not.toBeInTheDocument()
+    expect(trigger).toHaveFocus()
+    expect(screen.getByRole('heading', { name: 'No artist yet' })).toBeVisible()
+  })
+
   it('gives a saved photo to an artist in one update', () => {
     const spy = renderWall('/gallery?photo=s:s1')
     fireEvent.click(screen.getByRole('button', { name: 'Give this an artist' }))

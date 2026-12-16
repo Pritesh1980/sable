@@ -282,10 +282,13 @@ determines whether a value syncs.
 | Imported winners | `tattoo_convention_winners` | Not synced |
 | Winner photo bytes | `tattoo-winner-photos-v1` IndexedDB; records carry `photoIds` | No |
 | Top picks | Derived in memory from lineup, gallery, studios and curated picks | No separate collection |
+| Offline show packs (#209) | `tattoo-show-packs-v1` IndexedDB, keyed by owner; deleted on sign-out | No |
 | Gemini photo descriptions (Describe tattoo) | `tattoo_photo_descriptions`, newest 200, purged on sign-out | No |
 | Text size, API keys, composer draft | Device-local preferences / draft | No |
 | CLIP vectors | Model-keyed IndexedDB cache | No |
 | Shared screenshot awaiting intake | `sable-share-v1` Cache Storage, consumed once | No |
+
+Board photos (#299) are `{ id, image, addedAt }` stored refs on the board record in `tattoo_boards`, so a board keeps a photo even if it is later unfavourited. The JSON backup maps them like other image refs (scope `boards`), the portable backup embeds each photo's bytes (`{ url }`, like favourites) and restore stages them back into stored refs, and the duplicate-photo cleaner treats them as protected. Find patterns embeds favourites through the shared `usePhotoSetVectors` hook under the pool id `__favourite_photos__`; it reads the index on open and only a tap on Compare loads the model.
 
 Here, “sync” means the selected backend protocol. The local adapter's simulated remote
 is still on this device; only a configured remote adapter enables cross-device data.
@@ -581,12 +584,13 @@ app. A contract test asserts `winnerPhotos.js` never calls `localStorage`.
 | Record holds | `{ key }` canonical ref | `photoIds: []` |
 | Bytes live in | blob storage, via codec | IndexedDB, directly |
 | Split exists because | sync cost | localStorage quota |
-| Sign-out behaviour | Account data retained by backend; display cache purged | Board references purged; photo bytes currently remain |
+| Sign-out behaviour | Account data retained by backend; display cache purged | Board references and the photo database purged |
 
-The current `purgeLocalUserData()` does **not** invoke `clearWinnerPhotos()` or delete
-the winner-photo database. Removing board references is not secure byte erasure;
-orphaned winner images can remain on the device. This is an implementation gap, not a
-promised cleanup guarantee.
+`purgeLocalUserData()` deletes the winner-photo database by name (#260), like the
+staged-image and show-pack stores. `winnerPhotos.js` caches one connection for the
+session, so it closes that handle and forgets it on `versionchange`; otherwise the app's
+own connection would block the delete and the photos would outlive the account. Deleting
+the database is not secure byte erasure of the underlying disk.
 
 ---
 
@@ -606,10 +610,12 @@ flowchart TB
   SIG["Taste signal<br/>from rank history"]
   OUT1["Similar-ink artist matching"]
   OUT2["Concept to artist matching"]
+  OUT3["Idea photos to artist matching<br/>(Plan and Ideas, blended with tags)"]
   MODEL["Hosted CLIP model and processor"]
   IMG --> EMB --> IDX
   IDX --> OUT1
   IDX --> OUT2
+  IDX --> OUT3
   SIG --> OUT1
   MODEL -- "on-demand download; WebGPU / WASM inference locally" --> EMB
 ```
@@ -628,7 +634,22 @@ costs time, never data.
 downloaded, and remote reference URLs may need fetching. Reference pixels are not
 uploaded to a model service to compute embeddings.
 
-Relevant modules: `src/data/embeddings.js`, `taste.js`, `styleIndex.js`, `embedder.js`.
+Plan (#290) and the Ideas editor (#292) blend tag overlap with how close an Idea's reference photos sit to each
+artist's photos (`src/data/ideaMatch.js`, pure). The visual part is a z-score across the
+indexed artists, so CLIP's narrow raw range can't swamp or vanish against the tag score.
+The shipping settings are weight 0.25 (one standard deviation of look counts as a
+quarter of a shared style), centroid aggregation and no clamping. They come from a
+leave-one-out proxy eval over the curated artist photos (`scripts/visualWeightEval/`,
+[#295](https://github.com/Pritesh1980/sable/issues/295)): photos lifted the true
+artist's MRR from 0.53 to 0.72 with the artist's own styles on the Idea, and from 0.28
+to 0.56 with one of them. 0.5 scored slightly higher, but the proxy is an upper bound,
+since a held-out photo looks more like its own artist than an outside reference would,
+so the cautious end was chosen. `scripts/ideaMatchEval/` can confirm it on real Ideas. Neither opens the model on load
+(`useIdeaPhotoVectors` only reads the index); Idea photos are embedded under their stored key on a tap, and
+with no index or no indexed Idea photo the ranking is exactly the tag-only one.
+
+Relevant modules: `src/data/embeddings.js`, `taste.js`, `styleIndex.js`, `embedder.js`,
+`ideaMatch.js`.
 
 ---
 
@@ -824,7 +845,7 @@ publishes the coming line-up.
 
 ```mermaid
 flowchart TB
-  SEED["Shipped Big London lineup text"]
+  SEED["Shipped lineup text seeds"]
   PASTE["User pastes published lineup"]
   SHOW["Show page in external browser"]
   GRAB["User-run bookmarklet<br/>scroll and collect Instagram links"]
@@ -840,6 +861,9 @@ flowchart TB
   PICKS["Top picks<br/>Must see · From the field guide · Wildcards · Worth a look<br/>unmatched curated picks reported"]
   KEEP["Explicit Add artist / attendance toggle"]
   SYNC["Gallery and attendance setters<br/>selected storage adapter"]
+  FLOOR["Per-edition floor plan<br/>booth x/y · aspect · entrance"]
+  ROUTE["Walking order<br/>nearest pick next from the entrance<br/>Elsewhere in the hall · Copy route"]
+  TRIP["Worth the trip?<br/>verdict on each upcoming edition"]
 
   SHOW --> GRAB --> HASH --> PARSE
   PASTE --> PARSE --> STORE
@@ -849,17 +873,31 @@ flowchart TB
   INDEX --> PLAN
   GALLERY --> PLAN
   CURATED --> PLAN --> PICKS
+  PICKS --> ROUTE
+  FLOOR --> ROUTE
+  PLAN --> TRIP
   AZ --> KEEP
   PICKS --> KEEP --> SYNC
 ```
 
 The shipped seed is merged at read time, not copied wholesale into localStorage.
 `cleared: true` suppresses it until a new import lifts the flag. Scoring uses existing
-gallery rank/tags, attendance, studio connections and curated reasons; artists
-marked **Pass** are excluded from picks. Unmatched strangers remain in the A–Z list
-without invented style scores. `bigLondon2026Floorplan.js` contains checked-in booth
-coordinates, but no runtime component consumes them yet: a walking route or map is
-not an implemented output of `ShowPlanView`.
+gallery rank/tags, attendance, studio connections and curated reasons; a stored
+artist status is ignored (#220). Unmatched strangers remain in the A–Z list
+without invented style scores.
+
+Floor plans are per-edition data (`FLOORPLANS` in `lineupSeeds.js`; only Big London
+2026 so far, from `bigLondon2026Floorplan.js`). `showRoute.js` walks Must see and
+field-guide picks from the entrance, always to the nearest unvisited stand, measuring
+with the plan's aspect ratio, because booth numbers serpentine. Worth a look and
+wildcards within about three stands are listed under a stop, and a booth missing from
+the plan goes under "Elsewhere in the hall", never at a guessed position.
+Pickups not near a stop follow the route as "Also on your list".
+`worthTheTrip.js` reuses `buildShowPlan` to give each upcoming edition a go / maybe /
+skip verdict from your artists (a top-five rank clears a long trip alone), priority
+picks, studio stablemates and distance from Milton Keynes; wildcards never count, an
+edition with no line-up and nobody marked going gets no line, and a provisional pre-show
+seed with no matches yet shows *Too early to say* rather than a skip.
 
 ```mermaid
 flowchart TB
@@ -877,9 +915,57 @@ Winners are imported from pasted text, not automatically fetched by Gemini. Matc
 provenance (`matchedBy`) distinguishes exact identity from a guarded name-prefix
 match. The gallery artist and attendance record can sync; the imported award board
 and its photos cannot. Implementation: `lineup.js`, `lineupGrabber.js`,
-`lineupSeeds.js`, `showPlan.js`, `winners.js`, `winnerPhotos.js`, and `Conventions.jsx`.
+`lineupSeeds.js`, `showPlan.js`, `showRoute.js`, `worthTheTrip.js`, `winners.js`,
+`winnerPhotos.js`, and `Conventions.jsx`.
 
-### Why line-ups arrive by paste, and why the grabber is base64
+### Offline show packs
+
+A pack (#209) copies one edition's chosen artists, their photos and the open ideas linked to
+them onto the device, so Radar can open them in a hall with no signal. Three modules:
+`showPack.js` plans it (pure: who is offered, the snapshot, the photo list, the status a
+stored pack can honestly claim), `showPackStore.js` holds it, and `showPackPrepare.js` fills,
+checks and removes it. The UI is `ShowPack.jsx` on each card and `ShowPackViewer.jsx` behind
+`?pack=<editionKey>`.
+
+```mermaid
+flowchart TB
+  CHOOSE["Choose artists + linked ideas<br/>(attending first)"] --> PLAN["planShowPack<br/>snapshot text · booth from line-up<br/>stored refs, never display urls"]
+  PLAN --> START[("Pack record written first<br/>state: preparing")]
+  START --> EACH{"Each photo, one at a time"}
+  EACH -- "other site" --> EXT["external: never fetched"]
+  EACH -- "intact copy already stored" --> KEEP["reused"]
+  EACH -- "fetch" --> READ["image/* · not empty · not 206<br/>not shorter than announced"]
+  READ --> PUT[("photos: ownerId + identity<br/>bytes · size · SHA-256")]
+  PUT -- "QuotaExceededError" --> STOP["stop: quota"]
+  EACH --> CHECK["Read every photo back<br/>and re-hash"]
+  CHECK --> DONE[("state: done + verification<br/>checkedAt")]
+  DONE --> STATUS{"packStatus"}
+  STATUS -- "all present and intact" --> READY["Ready offline"]
+  STATUS -- "anything short" --> NOT["Not ready / Interrupted<br/>names each photo and why"]
+```
+
+- **Ready means verified.** The record is written as `preparing` before any photo is read, and
+  only a finished run that read every savable photo back with a matching SHA-256 becomes
+  `done` with a `verification`. A reload, a Stop or a killed tab leaves it `preparing`, shown as
+  interrupted. A partial body (shorter than its `Content-Length`, a cut-off read, a 206 or a
+  `Content-Range`), a non-image response or a quota failure is recorded per photo and keeps the
+  pack not ready. Check again, opening the panel and opening the pack all re-run the read-back
+  with no network, so eviction since the last check shows up.
+- **Copies, not originals.** Bytes are fetched through `resolveImage` (staged device copy,
+  then the backend's URL) and stored as an `ArrayBuffer` in the pack store. Static paths are
+  fetched `same-origin`; an external `{ url }` is never fetched. Nothing here writes to blob
+  storage, staged images or library records, and removal deletes only photos no other pack of
+  the same owner lists.
+- **Owner-scoped twice.** Keys are `[ownerId, editionKey]` and `[ownerId, identity]` and every
+  read takes an owner, so another account sees nothing even before the purge; a run captures
+  `backend.ownerScope` and stops writing once it changes. `purgeLocalUserData()` deletes the
+  database.
+- **Limits.** The pack is a last-verified device state, not a backup: browser storage can be
+  evicted (Safari's script-writable storage cap applies outside a Home Screen install), and
+  `navigator.storage.persist()` is only requested as a hint. The SW is unchanged; it serves
+  the app shell offline, the pack store serves the pack.
+
+### Why line-ups arrive by paste, and how the grabber is encoded
 
 The shows' artist pages are client-rendered and lazy-load, so a fetch gets nothing and
 hand-copying only ever gets the first screenful; third-party portfolio data also does
@@ -888,20 +974,18 @@ harvests Instagram links and hands back to `#lineup=<id>&data=<text>`, which
 `Conventions.jsx` re-parses through the same strict `parseLineup` (handles validated
 against Instagram's alphabet, page chrome and prose dropped).
 
-The bookmarklet is built by stringifying `grabberBody()` and base64-encoding it
-(`javascript:eval(atob('…'))`). v1 inlined the source with its whitespace collapsed and
-was silently broken **in production only**: the minifier rewrites `'\n'` as a template
-literal holding a real newline, so collapsing whitespace turned every line break in the
-harvest into a space and the whole line-up arrived as one unparseable line (the overlay
-reported 3× the true count, the space-split token count, and the import landed
-nothing). The same pass folds `String.fromCharCode(35)` back to a literal `#`, which
-truncates a saved bookmark URL. Encoding embeds the minifier's output byte-for-byte.
-Dev is unminified, so only a production build shows this class of bug.
+The grabber uses the browser’s bookmarklet support to run a self-contained function.
+The app validates the HTTP(S) destination and show ID and serializes them as JSON arguments.
+Percent-encoding the whole expression preserves the production minifier’s real line breaks
+inside template strings and protects URL delimiters such as `#` and `%`. The browser
+decodes the expression when the bookmark runs. Verify the compiled grabber with `vite preview`.
 
-The shipped Big London 2026 seed (`lineups/bigLondon2026.js`, 466 artists with studio +
-booth) is held as the same *text* the import box takes, so it goes through
-`parseLineup` rather than a second code path. Publishing an exhibitor list in the public
-repo was the owner's call; that does not extend to portfolio images.
+
+The shipped seeds (`bigLondon2026.js`, 466 artists with studio + booth; plus early 2027
+rosters in `tattooFreeze2027.js` and `brighton2027.js`) are held as the same *text* the
+import box takes, so they go through `parseLineup` rather than a second code path.
+Publishing exhibitor lists in the public repo was the owner's call; that does not extend
+to portfolio images.
 
 ### What real results boards look like
 
@@ -1059,9 +1143,6 @@ stores start from the purged cache, and stopping A's discards their in-flight pu
 One narrow gap remains. A push A's store had already started, for instance parked in an
 image upload, is not cancelled, and both adapters attribute a write to whoever is signed
 in when it lands.
-
-**Winner-photo cleanup is incomplete.** Sign-out removes winners metadata but the
-current purge path leaves the separate photo database untouched (§3).
 
 **Full offline needs one online visit.** Assets are precached from a build-time
 manifest, but on a first-ever visit they load before the worker takes control. The app

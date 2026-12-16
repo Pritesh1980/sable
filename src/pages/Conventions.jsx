@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CONVENTIONS, getConventionFavicon, isPastEdition, mergeConventionOverrides, migrateEditionMap, toggleConventionAttendee, viewEdition } from '../data/conventions'
 import { mergeLineupEntries, parseLineup } from '../data/lineup'
-import { mergeLineupSeeds } from '../data/lineupSeeds'
+import { curatedPicksFor, isProvisionalLineup, mergeLineupSeeds } from '../data/lineupSeeds'
+import { worthTheTrip } from '../data/worthTheTrip'
 import { parseLineupHash } from '../data/lineupGrabber'
 import { mergeWinnerEntries, winnerKey } from '../data/winners'
 import { deletePhoto, newPhotoId, putPhoto, withPhotoId, withoutPhotoId } from '../data/winnerPhotos'
-import { createArtist } from '../data/artists'
+import { DEFAULT_STUDIOS, createArtist } from '../data/artists'
 import { buildIcs, requestCalendarDownload } from '../data/calendar'
+import { currentPackOwner, showPackStore } from '../data/showPackStore'
 import ConventionLineup from '../components/ConventionLineup'
 import ConventionWinners from '../components/ConventionWinners'
+import ShowPack from '../components/ShowPack'
+import ShowPackViewer from '../components/ShowPackViewer'
 import Logo from '../components/Logo'
+import useOverlayParam from '../hooks/useOverlayParam'
 
 function DistanceBadge({ distanceMiles }) {
   if (distanceMiles === null || distanceMiles === undefined) {
@@ -82,6 +87,29 @@ function EditionNotes({ convention, past, current }) {
   if (past) return <PastEditionNote convention={convention} />
   if (convention.unconfirmed) return <UnconfirmedNote />
   return null
+}
+
+// Go or skip, and why (#190). Only for an edition still to come: once a show
+// is over there is no trip left to decide on. With nothing to go on yet (no
+// line-up, nobody marked) there is no line at all: the attendance and artist
+// index rows below already say they are empty, and seven cards repeating
+// "too early to say" was noise.
+const TRIP_TONE = {
+  go: 'text-accent',
+  maybe: 'text-cream',
+  skip: 'text-cream-muted/70',
+  unknown: 'text-cream-muted/70',
+}
+
+function TripVerdict({ trip }) {
+  if (!trip) return null
+  if (trip.verdict === 'unknown' && !trip.provisional) return null
+  return (
+    <p className="text-xs font-mono leading-relaxed mt-2">
+      <span className={`${TRIP_TONE[trip.verdict]} text-[0.625rem] tracking-widest uppercase`}>{trip.label}</span>
+      <span className="text-cream-muted/80"> · {trip.reasons.join(' · ')}</span>
+    </p>
+  )
 }
 
 // One button per edition, oldest first, so the row reads as a timeline (#178).
@@ -193,7 +221,15 @@ function AttendeesEditor({ artists, attendingIds, onToggle, record = false }) {
   )
 }
 
-function HeroCard({ convention, past, current, onPickYear, onAddCalendar, artists, attendingIds, onToggle, lineupProps, winnerProps }) {
+// Offline pack (#209): for a show still to come, or any edition that already
+// has a pack on this phone (so a pack for a show that has passed can still be
+// opened or removed).
+function PackRow({ convention, current, past, packProps }) {
+  if (!packProps || (!(current && !past) && !packProps.pack)) return null
+  return <ShowPack key={`pack-${convention.editionKey}`} convention={convention} {...packProps} />
+}
+
+function HeroCard({ convention, past, current, trip, onPickYear, onAddCalendar, artists, attendingIds, onToggle, lineupProps, winnerProps, packProps }) {
   return (
     <div id={`convention-${convention.id}`} className="bg-gradient-to-br from-accent/10 to-ink-card border border-accent/40 rounded-xs p-6 animate-slide-up">
       <div className="flex items-start gap-4">
@@ -208,6 +244,7 @@ function HeroCard({ convention, past, current, onPickYear, onAddCalendar, artist
           </div>
           <EditionNotes convention={convention} past={past} current={current} />
           <EditionPicker convention={convention} onPick={onPickYear} />
+          <TripVerdict trip={trip} />
         </div>
       </div>
       <p className="text-cream-muted text-sm md:text-base font-body leading-relaxed mt-4">{convention.summary}</p>
@@ -223,9 +260,11 @@ function HeroCard({ convention, past, current, onPickYear, onAddCalendar, artist
       )}
       <CalendarAction convention={convention} current={current} past={past} onAddCalendar={onAddCalendar} />
       <AttendeesEditor key={`att-${convention.editionKey}`} artists={artists} attendingIds={attendingIds} onToggle={onToggle} record={!current} />
+      <PackRow convention={convention} current={current} past={past} packProps={packProps} />
       <ConventionLineup
         key={`lineup-${convention.editionKey}`}
         convention={convention}
+        current={current}
         artists={artists}
         attendingIds={attendingIds}
         {...lineupProps}
@@ -241,7 +280,7 @@ function HeroCard({ convention, past, current, onPickYear, onAddCalendar, artist
   )
 }
 
-function ConventionCard({ convention, past, current, onPickYear, onAddCalendar, artists, attendingIds, onToggle, lineupProps, winnerProps }) {
+function ConventionCard({ convention, past, current, trip, onPickYear, onAddCalendar, artists, attendingIds, onToggle, lineupProps, winnerProps, packProps }) {
   return (
     <div
       id={`convention-${convention.id}`}
@@ -268,6 +307,7 @@ function ConventionCard({ convention, past, current, onPickYear, onAddCalendar, 
       </div>
       <EditionNotes convention={convention} past={past} current={current} />
       <EditionPicker convention={convention} onPick={onPickYear} />
+      <TripVerdict trip={trip} />
 
       <p className="text-cream-muted text-sm font-body leading-relaxed mt-3 flex-1">{convention.summary}</p>
 
@@ -283,9 +323,11 @@ function ConventionCard({ convention, past, current, onPickYear, onAddCalendar, 
       )}
       <CalendarAction convention={convention} current={current} past={past} onAddCalendar={onAddCalendar} />
       <AttendeesEditor key={`att-${convention.editionKey}`} artists={artists} attendingIds={attendingIds} onToggle={onToggle} record={!current} />
+      <PackRow convention={convention} current={current} past={past} packProps={packProps} />
       <ConventionLineup
         key={`lineup-${convention.editionKey}`}
         convention={convention}
+        current={current}
         artists={artists}
         attendingIds={attendingIds}
         {...lineupProps}
@@ -310,9 +352,16 @@ export default function Conventions({
   setConventionLineups = () => {},
   conventionWinners = {},
   setConventionWinners = () => {},
+  ideas = [],
   downloadCalendar = requestCalendarDownload,
   // Injected by tests; the app always renders against the real clock.
   now = new Date(),
+  // Offline packs (#209). Injected by tests; the app uses the device store and
+  // the signed-in owner.
+  packStore = showPackStore,
+  getPackOwner = currentPackOwner,
+  readPackPhoto,
+  packClock,
 }) {
   // Each show as its current edition (#178). Everything below is keyed by
   // edition (`big-london@2027`), never by show id alone: attendance, line-ups
@@ -328,6 +377,25 @@ export default function Conventions({
 
   // Which edition each card is showing, by show id. Unset means current.
   const [years, setYears] = useState({})
+
+  // Offline packs on this phone, by edition key, for whoever is signed in. The
+  // owner is captured once: the app shell remounts for a different account.
+  const [packOwner] = useState(() => getPackOwner())
+  const [packState, setPackState] = useState({ loaded: false, packs: {} })
+  const [packReads, setPackReads] = useState(0)
+  const reloadPacks = useCallback(() => setPackReads((n) => n + 1), [])
+  useEffect(() => {
+    let live = true
+    const read = packOwner ? packStore.listPacks(packOwner.ownerId) : Promise.resolve([])
+    void read
+      .then((list) => { packOwner?.assertCurrent(); return list })
+      .catch(() => [])
+      .then((list) => {
+        if (live) setPackState({ loaded: true, packs: Object.fromEntries(list.map((p) => [p.editionKey, p])) })
+      })
+    return () => { live = false }
+  }, [packOwner, packStore, packReads])
+  const packView = useOverlayParam('pack')
 
   function toggle(key, artistId) {
     setConventionOverrides((prev) =>
@@ -511,10 +579,21 @@ export default function Conventions({
   // Everything a card needs for the edition it is showing.
   function cardProps(c) {
     const view = viewEdition(c, years[c.id] ?? c.year)
+    const past = isPastEdition(view, now)
+    const lineupProps = lineupPropsFor(view.editionKey)
     return {
       convention: view,
       current: view.editionKey === c.editionKey,
-      past: isPastEdition(view, now),
+      past,
+      trip: past ? null : worthTheTrip({
+        distanceMiles: view.distanceMiles,
+        artists,
+        studios: DEFAULT_STUDIOS,
+        attendingIds: view.attendingArtistIds,
+        entries: lineupProps.entries,
+        curated: curatedPicksFor(view.editionKey),
+        provisional: isProvisionalLineup(lineups, view.editionKey),
+      }),
       onPickYear: (year) => setYears((prev) => ({ ...prev, [c.id]: year })),
       onAddCalendar: (edition) => {
         const handles = artists.filter((a) => edition.attendingArtistIds.includes(a.id) && a.handle)
@@ -532,8 +611,23 @@ export default function Conventions({
       artists,
       attendingIds: view.attendingArtistIds,
       onToggle: (artistId) => toggle(view.editionKey, artistId),
-      lineupProps: lineupPropsFor(view.editionKey),
+      lineupProps,
       winnerProps: winnerPropsFor(view.editionKey),
+      packProps: {
+        artists,
+        ideas,
+        entries: lineupProps.entries,
+        attendingIds: view.attendingArtistIds,
+        studios: DEFAULT_STUDIOS,
+        pack: packState.packs[view.editionKey] || null,
+        loaded: packState.loaded,
+        owner: packOwner,
+        store: packStore,
+        readPhoto: readPackPhoto,
+        clock: packClock,
+        onPackChange: reloadPacks,
+        onOpen: (key) => packView.open(key),
+      },
     }
   }
 
@@ -590,6 +684,16 @@ export default function Conventions({
           ))}
         </div>
       </div>
+      {packView.value && (
+        <ShowPackViewer
+          pack={packState.packs[packView.value] || null}
+          loaded={packState.loaded}
+          owner={packOwner}
+          store={packStore}
+          clock={packClock}
+          onClose={packView.close}
+        />
+      )}
     </div>
   )
 }

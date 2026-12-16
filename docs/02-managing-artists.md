@@ -50,6 +50,18 @@ move only through your favourites. With none yet, the Wall says how to add one.
 Favourites sync with your account and are in your backup. A favourite stays when you give
 a photo an artist. If you delete the photo, its favourite is hidden.
 
+### Use a photo in an idea
+
+Open any photo on the Wall (from an artist or saved without one) and tap **Use in idea**, or
+press **U** on a laptop. On a phone it sits in the bottom panel when you tap the photo.
+
+- Choose **Add to existing idea** to search by title and attach the photo directly, or **New idea**
+  to open a prefilled draft in Ideas carrying its style tags.
+- The reference note defaults to `From @handle` (or the saved photo's note), and for artist
+  photos you can keep **Also link `@handle` to this idea** checked.
+- Sable reuses the existing stored photo reference instead of duplicating image bytes. Adding to
+  an existing idea keeps the viewer open with an **Open idea** shortcut in the confirmation bar.
+
 ### More like this
 
 Open any photo on the Wall and tap **More like this**, or press **M** on a laptop. On a phone it is in the bottom
@@ -63,6 +75,23 @@ It uses the style index that Similar ink uses, which is built on this device. If
 not built yet, the sheet says so and offers **Build style index** (a one-off model
 download). If only this photo is missing, it offers **Update style index**. Photos are
 compared on this device and never leave it.
+
+### Search your photos
+
+Tap **Tools → Search** in the Artists header and type what you are looking for:
+*skull*, *wolf*, *a woman's face*. Matching photos come back grouped by artist, best
+match first, including photos saved with no artist. Tap one to open it in the viewer;
+Back brings you to the results again. If a filter on the Wall would hide the photo, the
+filter is cleared first.
+
+Search works best with **one subject**. A scene like *a snake wrapped round a dagger*
+usually finds snakes or daggers, not both together. When nothing looks close enough, it
+says so rather than show weak matches.
+
+It searches the same on-device style index as More like this, so it covers only photos
+that have been indexed (the sheet says how many, for example *Searching 412 of 430
+photos*, and offers **Update style index** for the rest). The first search on each device
+downloads a 67 MB model, once. The words and the photos stay on the device.
 
 ### Describe tattoo
 
@@ -175,6 +204,30 @@ link and photo count. Type in the **search** box to filter by name or handle.
   take it back — and only ever one shows at a time, so removing a second photo
   commits the first.
 - **Remove artist** — deletes them from your collection (with a confirmation).
+
+### Tidy-up hints
+
+Once the on-device style index is built (see [More like this](#more-like-this)), Manage
+can point out two things. Neither needs an AI key or a download beyond the index, and
+neither changes anything until you tap.
+
+- **Suggested tags.** Under the style tags, a dashed **+ realism** chip with a reason:
+  *looks like A, B and C, tagged realism*. It appears when at least 3 of the 5 artists
+  whose work looks most like this one carry the tag. Tap the chip to add the tag, or
+  ignore it. Only `fine-line` and `realism` are suggested: tested against the tags
+  you'd already chosen, they were the two this got right about three times in four.
+  The other four styles weren't reliable enough to suggest.
+- **Doesn't look like the rest.** A photo that sits far from the artist's other photos,
+  often a selfie, a booking poster, a studio shot or someone else's work, is listed
+  under the photos with **Keep** and **Remove**. A row with one shows **1 photo to check**
+  under the artist's name. **Remove** works like the thumbnail ×, with Undo. **Keep**
+  is remembered on the artist, synced with the rest of your library, so that photo
+  won't be asked about again. Artists need at least 4 indexed photos for this.
+
+Photos added since the index was last built aren't checked until you update it.
+
+A photo added twice under different names is a different job: see
+[Find duplicate photos](07-backup-and-settings.md#find-duplicate-photos) in Settings.
 
 > **Tip:** you can also upload photos and edit tags/studio from an artist's full
 > detail card in the [gallery views](03-gallery-and-ranking.md) — whichever is handier.

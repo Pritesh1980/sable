@@ -96,13 +96,13 @@ export default function useOverlayParam(name) {
     close()
   }, [location.key, name, close])
 
-  const leave = useCallback((to) => {
+  const leave = useCallback((to, options) => {
     if (pushed) {
-      void navigate(to, { replace: true })
+      void navigate(to, { ...options, replace: true })
       return
     }
     if (value != null) void navigate(target(null), { replace: true, state: withoutMark(location.state, name) })
-    void navigate(to)
+    void navigate(to, options)
   }, [pushed, value, navigate, target, location.state, name])
 
   return { value, open, replace, close, leave }

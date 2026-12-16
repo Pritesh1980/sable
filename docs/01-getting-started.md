@@ -12,8 +12,8 @@ Sable opens on a sign-in screen. Enter your account details and you land on Home
 with your own collection.
 
 **Forgot your password?** On a real-account build, tap **Forgot password?** under the
-form, enter your email and send the link. The message is the same whether or not the
-address has an account. The link signs you in and asks for a new password (at least 8
+form. Tap **Email**, enter your address and send the link. The message is the same
+whether or not the address has an account. The link signs you in and asks for a new password (at least 8
 characters, entered twice) before opening the app; **Cancel** signs you out instead.
 The device-local demo has no passwords, so it has no such link.
 
@@ -121,6 +121,7 @@ The keyboard does the driving:
 | `↑` `↓` | jump to the **previous / next artist** |
 | `G` | **generate a concept** in this artist's style |
 | `I` | open the artist's **info & notes** (notes, linked ideas) |
+| `U` | **use in idea** (send photo to a new or existing idea) |
 | `Esc` | back to the Wall (with **info & notes** open, the first `Esc` closes just the panel) |
 
 Outside the viewer, **Esc** closes whatever is on top (the add-artist sheet, the More
@@ -139,7 +140,7 @@ photo, and a **More** handle between them. You can also swipe:
 | swipe left / right | next / previous photo by **this artist** |
 | swipe up | **next artist** |
 | swipe down | close the viewer, back to the Wall |
-| tap the photo (or **More**) | show or hide the panel: filmstrip, the artist's name and `@handle`, **‹ Previous artist** / **Next artist ›**, **Generate a concept** and **Info & notes** |
+| tap the photo (or **More**) | show or hide the panel: filmstrip, the artist's name and `@handle`, **‹ Previous artist** / **Next artist ›**, **More like this**, **Describe tattoo**, **Use in idea**, **Generate a concept** and **Info & notes** |
 
 Pinch to zoom in on the linework as usual; swipes pause while you're zoomed in.
 
@@ -180,12 +181,34 @@ same list along the **top on a laptop**.
 **More → Plan** answers one question: which artist for which idea. Each open idea
 (not yet Done) sits beside up to three saved artists: any you already linked to it,
 then the ones sharing the most of its styles, with your rank breaking ties. Each row
-says how many styles it shares, and a pin marks an artist with a guest spot nearby
-soon. An idea with no styles yet asks for some. Tap an idea to edit it, or an artist
-to open their page.
+says how many styles it shares. An idea with no styles yet asks for some. Tap an idea
+to edit it, or an artist to open their page.
+
+**How to get to each artist.** Under each artist's name, soonest first, one short
+line for each way that's known: a **pin** for a guest spot nearby soon, a **ticket**
+for the next convention you've marked them as attending (Radar), and a **shop** for
+their studio's city. Miles are approximate, from Milton Keynes ("local" means in
+Milton Keynes), as a note under the ideas says. A studio still marked TBC, or a show
+that's over, shows nothing. Tapping an artist whose soonest way is a guest spot opens
+their page at **Guest spots**.
+
+**Side by side.** When an idea has two or more artists, **Side by side** at the foot
+of its card (with how many) opens them in Artists → Compare, with the idea's reference
+photos at the top and the same reach under each name
+([Compare](03-gallery-and-ranking.md#finalists-for-an-idea)). **← Plan** comes back.
+
+**Matching by photos.** Once the style index is built (Artists → any artist →
+**Similar ink**), Plan can also compare an idea's reference photos with your artists'
+work. If some idea photos haven't been compared yet, a strip above the ideas offers
+**Compare**; nothing happens until you tap it, because the first run downloads the
+style model (it then runs on the phone). After that, an artist whose work looks
+closer to the idea moves up, their row shows their photo closest to the idea, and a
+clearly close one says **Close in look**. Photos that couldn't be read (say, offline)
+are named, with **Try again**. Ideas without photos, and phones without the index, are
+matched by styles as before.
 
 Below the ideas, **Nearby soon** lists guest spots by your artists coming up near
-Milton Keynes; its **Within** setting also decides which artists get the pin. A small
+Milton Keynes; its **Within** setting also decides which guest spots show on the rows. A small
 **Nearby soon** chip also sits in the Artists heading.
 
 **Your taste over time** underneath tracks how your ranking evolves once per day per

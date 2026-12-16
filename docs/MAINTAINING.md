@@ -81,11 +81,11 @@ with Reorder **off** — that is the view people arrive in.
    |---|---|
    | `/` | `home.png` (desktop), `home-mobile.png` (phone), `nav-more.png` (desktop, More open) |
    | `/plan` | `plan.png`, `plan-desktop.png`, `taste-over-time.png` (desktop, scrolled to Your taste over time) |
-   | `/gallery` | `wall.png` (desktop, default Wall view), `wall-mobile.png` (phone), `wall-viewer.png` (desktop, a Wall photo open with HUD visible), `gallery-filmstrip.png`, `gallery-grid.png`, `gallery-grid-desktop.png`, `gallery-compare.png`, `artist-detail.png`, `guest-spots.png` (`?artist=vesper_noctis`, seeded London trip), `ranking-intro.png` (Tools → Rank, before Start), `ranking-swipe.png` (after Start) |
+   | `/gallery` | `wall.png` (desktop, default Wall view), `wall-mobile.png` (phone), `wall-viewer.png` (desktop, a Wall photo open with HUD visible), `gallery-filmstrip.png`, `gallery-grid.png`, `gallery-grid-desktop.png`, `gallery-compare.png`, `compare-finalists.png` (`?view=compare&idea=demo-idea-forest`, with Mora marked attending UK Tattoo Fest 2027), `artist-detail.png`, `guest-spots.png` (`?artist=vesper_noctis`, seeded London trip), `ranking-intro.png` (Tools → Rank, before Start), `ranking-swipe.png` (after Start) |
    | `/gallery?mode=manage` | `manage-list.png`, `manage-artist-expanded.png` |
    | `/brief` | `brief-list.png`, `brief-idea-editor.png` |
    | `/brief?tab=boards` | `boards-list.png`, `board-editor.png` |
-   | `/conventions` | `conventions.png` |
+   | `/conventions` | `conventions.png`, `show-pack.png`, `show-pack-viewer.png` (see `captureShowPackGuide.mjs` below) |
    | `/studios` | `studios.png` |
    | `/concepts` | `concepts.png` (desktop, composer open), `concept-card.png` (desktop, concept full-screen with `I` panel open) |
    | `/settings` | `settings.png` |
@@ -103,10 +103,21 @@ For Concepts → Ideas guide captures, run
 an isolated local-backend server. It refreshes `concept-idea-picker.png` and
 `concept-idea-draft.png` at 430 × 920 using fictional Japanese-inspired demo images.
 
+For Radar and its Offline pack (#209), run
+`GUIDE_URL=http://localhost:15519 node scripts/captureShowPackGuide.mjs` against an isolated
+local-backend server (a `vite preview` of a local-env build works too). With the clock pinned
+to 26 Nov 2026 it refreshes `conventions.png`, then marks two demo artists as going to UK
+Tattoo Fest, prepares their pack and captures `show-pack.png` (the ready card) and
+`show-pack-viewer.png` (the pack opened), all at 430 × 920.
+
 For the 3D arm guide capture, run
 `GUIDE_URL=http://localhost:15494 node scripts/captureArmGuide.mjs` against an isolated
 local-backend server. It refreshes `concept-arm.png` at 430 × 920 from the fictional
 hourglass design in `public/models/designs/`, waiting for the view to settle first.
+
+For the desktop Blender on-body renders in `docs/images/`, run `npm run render:demo-guide`
+(uses only `public/models/designs/` fictional artwork; see
+[Blender guide](BLENDER.md#demo-and-guide-renders)).
 
 ## Demo image assets
 
@@ -266,6 +277,24 @@ Things this suite taught that are easy to get wrong:
   can be overwritten by the page's own sync, and only on a slower machine (CI).
 - **Check a new guard can fail.** Each one here was mutation-checked: revert the fix,
   rebuild, watch it go red.
+
+### Supabase keepalive
+
+The free-tier Supabase project pauses after low database activity over 7 days; Supabase
+says "a few user requests to the database each day" is typically enough.
+`.github/workflows/supabase-keepalive.yml` makes one read-only PostgREST query
+(`collections?select=id&limit=1`) every 6 hours. Once every 3 days was too few: every
+run passed and Supabase still sent a pause warning (#288). Row-level security returns
+no rows to the anon key, but the query still reaches Postgres. If a warning arrives even
+at this rate, Supabase isn't counting the empty read, and the ping needs to do real work.
+It needs two repository secrets, added by the owner: `SUPABASE_URL` and
+`SUPABASE_ANON_KEY` (the anon key, never the service-role key). To test it, open
+Actions → Supabase keepalive → Run workflow. Any non-2xx response fails the job and
+GitHub emails the owner. That usually means the project has already paused (resume it
+in the Supabase dashboard) or a secret is wrong.
+
+Two limits: GitHub turns off scheduled workflows in a public repo after 60 days without
+commits, and only Supabase Pro stops pausing entirely.
 
 ## Cross-check before committing
 

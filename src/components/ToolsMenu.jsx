@@ -27,7 +27,13 @@ export default function ToolsMenu({ tools, disabled = false }) {
     e.preventDefault()
     const items = [...menuRef.current.querySelectorAll('[role="menuitem"]')]
     const at = items.indexOf(document.activeElement)
-    const next = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+    const forward = e.key === 'ArrowDown'
+    if (at === -1) {
+      const firstItem = forward ? items[0] : items.at(-1)
+      firstItem?.focus()
+      return
+    }
+    const next = (at + (forward ? 1 : -1) + items.length) % items.length
     items[next]?.focus()
   }
 
@@ -60,6 +66,7 @@ export default function ToolsMenu({ tools, disabled = false }) {
             ref={menuRef}
             id={id}
             role="menu"
+            tabIndex={-1}
             aria-label="Tools"
             onKeyDown={onKeyDown}
             className="absolute right-0 top-full z-40 mt-1 w-64 max-w-[calc(100vw-2rem)] bg-ink-card border border-ink-border rounded-xs shadow-2xl shadow-black/70 py-1"
@@ -68,6 +75,7 @@ export default function ToolsMenu({ tools, disabled = false }) {
               <button
                 key={tool.label}
                 role="menuitem"
+                tabIndex={-1}
                 aria-label={tool.label}
                 aria-describedby={`${id}-hint-${i}`}
                 // Focus goes back to the trigger first: a dialog the tool opens

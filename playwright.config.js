@@ -57,8 +57,9 @@ export default defineConfig({
     { name: 'desktop', use: { browserName: 'chromium', viewport: { width: 1280, height: 900 } }, testMatch: '**/*.desktop.e2e.js' },
   ],
   webServer: [
+    // Vite 8.4+ blocks a second preview server for the same project unless --bypass-lock is passed.
     {
-      command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+      command: `npm run build && npx vite preview --port ${PORT} --strictPort --bypass-lock`,
       url: `http://localhost:${PORT}`,
       reuseExistingServer,
       timeout: 180_000,
@@ -66,7 +67,7 @@ export default defineConfig({
       env: { ...env, VITE_BASE: '/' },
     },
     {
-      command: `npm run build -- --outDir dist-sable && npx vite preview --outDir dist-sable --port ${SUB_PORT} --strictPort`,
+      command: `npm run build -- --outDir dist-sable && npx vite preview --outDir dist-sable --port ${SUB_PORT} --strictPort --bypass-lock`,
       url: `http://localhost:${SUB_PORT}/sable/`,
       reuseExistingServer,
       timeout: 180_000,

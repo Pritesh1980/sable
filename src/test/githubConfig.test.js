@@ -91,6 +91,41 @@ describe('GitHub repository configuration', () => {
     expect(readRepoFile('playwright.config.js')).toContain("testMatch: '**/*.e2e.js'")
   })
 
+  it('keeps the free-tier Supabase project awake with a read-only anon query', () => {
+    const workflow = readRepoFile('.github/workflows/supabase-keepalive.yml')
+
+    expect(workflow).toMatch(/\n {2}schedule:\s*\n\s*- cron: /)
+    expect(workflow).toMatch(/\n {2}workflow_dispatch:/)
+    // Only the two named secrets, never the service-role key.
+    const secrets = [...workflow.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1])
+    expect(new Set(secrets)).toEqual(new Set(['SUPABASE_URL', 'SUPABASE_ANON_KEY']))
+    expect(workflow.toLowerCase()).not.toMatch(/service[_-]?role/)
+    // A query that reaches Postgres, and a failed job on any non-2xx response.
+    expect(workflow).toContain('/rest/v1/')
+    expect(workflow).toMatch(/curl --fail/)
+    // Read-only: no write verbs or request bodies.
+    expect(workflow).not.toMatch(/-X\s*(POST|PATCH|PUT|DELETE)|--request|--data|\s-d\s/)
+    // Needs no repository access at all.
+    expect(workflow).toMatch(/^permissions: \{\}$/m)
+    expect(workflow).not.toContain('actions/checkout')
+  })
+
+  it('pings Supabase several times a day, not every few days (#288)', () => {
+    // Supabase wants "a few user requests to the database each day"; one ping
+    // every 3 days still drew a pause warning.
+    const workflow = readRepoFile('.github/workflows/supabase-keepalive.yml')
+    const [, hour, dayOfMonth, month, dayOfWeek] = workflow
+      .match(/- cron: '([^']+)'/)[1]
+      .split(' ')
+
+    expect([dayOfMonth, month, dayOfWeek]).toEqual(['*', '*', '*'])
+    const step = /^\*\/(\d+)$/.exec(hour)
+    let runsPerDay = hour.split(',').length
+    if (hour === '*') runsPerDay = 24
+    else if (step) runsPerDay = Math.ceil(24 / Number(step[1]))
+    expect(runsPerDay).toBeGreaterThanOrEqual(3)
+  })
+
   it('groups generated release notes by the labels PR titles map to', () => {
     const release = readRepoFile('.github/release.yml')
     const labeler = readRepoFile('.github/workflows/pr-labels.yml')

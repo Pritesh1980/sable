@@ -22,6 +22,8 @@ import Logo from '../components/Logo'
 import GeneratedArtworkNotice from '../components/GeneratedArtworkNotice'
 import ArtistDetail from '../components/ArtistDetail'
 import TasteMap from '../components/TasteMap'
+import PhotoSearch from '../components/PhotoSearch'
+import { photoParam } from '../data/wall'
 import ArtistBrowse from '../components/ArtistBrowse'
 import RankingMode from '../components/RankingMode'
 import ToolsMenu from '../components/ToolsMenu'
@@ -29,6 +31,7 @@ import WallView from '../components/WallView'
 import NearbySoon from '../components/NearbySoon'
 import FilmstripView from '../components/FilmstripView'
 import CompareView from '../components/CompareView'
+import { finalistsFromParams } from '../data/finalists'
 import TagPill from '../components/TagPill'
 import AddArtistForm from '../components/AddArtistForm'
 import ArtistTable from '../components/ArtistTable'
@@ -92,7 +95,7 @@ function ArtistGrid({ items, sensors, onDragStart, onDragEnd, onDragCancel, onOp
   )
 }
 
-export default function Gallery({ artists, setArtists, saved = [], setSaved = () => {}, favourites = [], setFavourites = () => {}, ideas = [], mergedConventions = [] }) {
+export default function Gallery({ artists, setArtists, saved = [], setSaved = () => {}, favourites = [], setFavourites = () => {}, ideas = [], setIdeas = () => {}, ownerScope, mergedConventions = [] }) {
   const { user } = useAuth() || {}
   const [searchParams, setSearchParams] = useSearchParams()
   const userId = user?.id
@@ -116,7 +119,16 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
   const detail = useOverlayParam('artist')
   const selected = detail.value ? artists.find((a) => a.id === detail.value) || null : null
   const openArtist = (artist) => detail.open(artist.id)
-  const [viewMode, setViewMode] = useState('wall')
+  // Search by words (#186): the phrase lives in the URL (?search=skull), so
+  // Back from a photo picked there returns to the results.
+  const searchSheet = useOverlayParam('search')
+  const photo = useOverlayParam('photo')
+  // ?view=compare&idea=<id> opens Compare on an Idea's finalists, from Plan (#293).
+  // Read once: other links on this page rewrite the query (?artist=, ?photo=), and
+  // that must not empty the comparison behind them (codex). A photo in the link wins.
+  const [viewMode, setViewMode] = useState(() => (searchParams.get('view') === 'compare' && !searchParams.has('photo') ? 'compare' : 'wall'))
+  const [finalistsQuery, setFinalistsQuery] = useState(() => new URLSearchParams(searchParams))
+  const finalists = viewMode === 'compare' && finalistsQuery ? finalistsFromParams(finalistsQuery, ideas, artists) : null
   const showsWall = viewMode === 'wall' || artists.length === 0
   const favActive = favOnly && showsWall
   const chipLabel = [favActive && 'Favourites', activeTag].filter(Boolean).join(' · ')
@@ -124,8 +136,23 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
   // so leaving grid drops it — otherwise the state outlives its only switch.
   const [editing, setEditing] = useState(false)
   function changeView(mode) {
+    // Re-tapping the view you're on is a no-op: it used to clear an Idea's finalists (agy review).
+    if (mode === viewMode) return
     setViewMode(mode)
+    setFinalistsQuery(null)
     setEditing(false)
+    if (searchParams.has('view')) setSearchParams((p) => { for (const k of ['view', 'idea', 'artists']) p.delete(k); return p }, { replace: true })
+  }
+  // A photo picked in Search opens in the Wall's viewer, over the results. A
+  // filter that would hide it is cleared, so the viewer's list is the real wall.
+  function openSearchResult(item) {
+    const hiddenByStyle = activeTag && (item.savedId || !(item.styles || []).includes(activeTag))
+    if (hiddenByStyle || favOnly) {
+      setActiveTag(null)
+      setFavOnly(false)
+    }
+    changeView('wall')
+    photo.open(photoParam(item))
   }
   const [browsing, setBrowsing] = useState(false)
   const [ranking, setRanking] = useState(false)
@@ -356,6 +383,9 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
               <ToolsMenu
                 disabled={dragActive}
                 tools={[
+                  ...(artistsWithImages.length > 0 || saved.length > 0 ? [
+                    { label: 'Search', hint: 'Find photos by what is in them: a skull, a wolf, a face', onSelect: () => searchSheet.open('') },
+                  ] : []),
                   ...(artistsWithImages.length > 0 ? [
                     { label: 'Rank', hint: 'Judge each artist in turn: pass, maybe or top', onSelect: () => setRanking(true) },
                     { label: 'Browse', hint: 'Flip through your artists one at a time', onSelect: () => setBrowsing(true) },
@@ -371,6 +401,20 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
         {/* A saved artist working near Milton Keynes soon (#183): one chip, nothing when none. */}
         <NearbySoon artists={artists} compact className="mt-3" />
       </div>
+
+      {/* Before the views: the photo viewer opens over this sheet, and the
+          topmost modal is the last in the page (isTopmostDialog), so Escape
+          on a photo must find the viewer after it. */}
+      {searchSheet.value !== null && (
+        <PhotoSearch
+          artists={artists}
+          saved={saved}
+          query={searchSheet.value}
+          onQueryChange={(query) => searchSheet.replace(query)}
+          onClose={searchSheet.close}
+          onOpenItem={openSearchResult}
+        />
+      )}
 
       {/* Maintenance mode replaces the browsing views entirely */}
       {manageMode && (
@@ -508,6 +552,8 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
           artists={artists}
           wallArtists={sorted}
           ideas={ideas}
+          setIdeas={setIdeas}
+          ownerScope={ownerScope}
           saved={activeTag ? [] : saved}
           allSaved={saved}
           onClearFilters={() => { setActiveTag(null); setFavOnly(false) }}
@@ -523,7 +569,7 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
       ) : viewMode === 'filmstrip' ? (
         <FilmstripView artists={sorted} onOpenArtist={openArtist} onSetRank={setRank} />
       ) : viewMode === 'compare' ? (
-        <CompareView artists={artists} onOpenArtist={openArtist} />
+        <CompareView key={finalists?.idea.id} artists={artists} onOpenArtist={openArtist} finalists={finalists} conventions={mergedConventions} />
       ) : (
         <div className="px-4 max-w-7xl mx-auto">
           {/* #70: only grid has cards to drag, so the toggle lives with the grid.

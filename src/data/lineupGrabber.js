@@ -24,14 +24,9 @@ export const MAX_HANDOFF_CHARS = 200_000
 const CONVENTION_ID = /^[a-z0-9-]{1,64}$/
 
 /* eslint-disable no-empty */
-// Everything below runs on the *show's* page, not in the app: it is stringified
-// into the bookmarklet, so it must be entirely self-contained — no imports, no
-// references to anything in this module's scope — and ASCII-only, since it is
-// base64-encoded with btoa. Style is ES5 on purpose: it is run by whatever
-// browser the user has, from a bookmark.
-export function grabberBody() {
-  var APP = 'SABLE_APP_URL'
-  var SHOW = 'SABLE_SHOW_ID'
+// This function is serialized into the bookmarklet. It must be self-contained
+// because it runs on the show’s page without Sable’s module scope.
+export function grabberBody(handoffUrl, conventionId) {
   var STEP = 250
   var MAX_PASSES = 200
   var QUIET_PASSES = 4
@@ -50,6 +45,27 @@ export function grabberBody() {
 
   var text = function (el) {
     return ((el && el.textContent) || '').replace(/\s+/g, ' ').trim()
+  }
+
+  var harvestedLinks = 0
+
+  var findEmbeddedRoster = function () {
+    var frames = doc.querySelectorAll('iframe[src]')
+    for (var i = 0; i < frames.length; i++) {
+      var raw = (frames[i].getAttribute('src') || '').trim()
+      if (!raw) { continue }
+      try {
+        var parsed = new URL(raw, doc.baseURI || win.location.href)
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') { continue }
+        if (parsed.origin === win.location.origin) { continue }
+        var host = parsed.hostname.toLowerCase()
+        var isAirtable = host === 'airtable.com' || host.slice(-13) === '.airtable.com'
+        var isNotion = host === 'notion.site' || host.slice(-12) === '.notion.site'
+        var isSheet = host === 'docs.google.com' && parsed.pathname.indexOf('/spreadsheets/') === 0
+        if (isAirtable || isNotion || isSheet) { return parsed.href }
+      } catch {}
+    }
+    return ''
   }
 
   var harvest = function () {
@@ -78,17 +94,13 @@ export function grabberBody() {
       }
       lines.push(name ? name + ' @' + handle : '@' + handle)
     }
+    harvestedLinks = lines.length
     if (lines.length) { return lines.join('\n') }
     /* No links at all: hand back the page text and let Sable's parser sift it. */
     return ((doc.body && doc.body.innerText) || '').trim()
   }
 
-  var present = function (harvested) {
-    var count = harvested ? harvested.split('\n').length : 0
-    /* A refused clipboard rejects (a quirky one may throw); the executor turns either into one caught rejection. The textarea below is the fallback. */
-    var clip = win.navigator && win.navigator.clipboard
-    if (clip) { new Promise(function (resolve) { resolve(clip.writeText(harvested)) }).catch(function () {}) }
-
+  var makeOverlay = function (headingText, hintText) {
     var panel = doc.createElement('div')
     panel.setAttribute('data-sable-grabber', '1')
     panel.setAttribute(
@@ -97,29 +109,19 @@ export function grabberBody() {
     )
 
     var title = doc.createElement('p')
-    title.textContent = 'Sable found ' + count + ' artists'
+    title.textContent = headingText
     title.setAttribute('style', 'margin:0 0 4px;font-size:20px')
     panel.appendChild(title)
 
     var hint = doc.createElement('p')
-    hint.textContent = 'Copied to your clipboard. Tap below to import them, or paste them into the artist index yourself.'
+    hint.textContent = hintText
     hint.setAttribute('style', 'margin:0 0 14px;opacity:0.7;font-size:13px')
     panel.appendChild(hint)
 
-    var link = doc.createElement('a')
-    link.setAttribute('href', APP + 'conventions' + HASH + 'lineup=' + SHOW + '&data=' + encodeURIComponent(harvested))
-    link.textContent = 'Import ' + count + ' artists into Sable'
-    link.setAttribute(
-      'style',
-      'display:block;padding:14px;margin-bottom:14px;text-align:center;background:rgb(150,30,30);color:rgb(255,250,245);text-decoration:none;border-radius:2px;font-weight:600'
-    )
-    panel.appendChild(link)
+    return panel
+  }
 
-    var area = doc.createElement('textarea')
-    area.value = harvested
-    area.setAttribute('style', 'display:block;width:auto;min-width:0;height:38vh;background:rgb(16,16,16);color:rgb(230,225,215);border:1px solid rgba(255,255,255,0.2);border-radius:2px;padding:10px;font:12px ui-monospace,Menlo,monospace')
-    panel.appendChild(area)
-
+  var finishOverlay = function (panel) {
     var close = doc.createElement('button')
     close.textContent = 'Close'
     close.setAttribute('style', 'margin-top:12px;padding:12px 18px;background:none;color:rgb(240,235,225);border:1px solid rgba(255,255,255,0.3);border-radius:2px;font-size:14px')
@@ -128,6 +130,81 @@ export function grabberBody() {
 
     if (status.parentNode) { status.remove() }
     if (doc.body) { doc.body.appendChild(panel) }
+  }
+
+  var appendSecondaryLink = function (panel, href, label, newTab) {
+    var alt = doc.createElement('a')
+    alt.setAttribute('href', href)
+    if (newTab) {
+      alt.setAttribute('target', '_blank')
+      alt.setAttribute('rel', 'noopener noreferrer')
+      alt.setAttribute('data-sable-embed-link', '1')
+    }
+    alt.textContent = label
+    alt.setAttribute(
+      'style',
+      'display:block;padding:12px 14px;margin-bottom:14px;text-align:center;border:1px solid rgba(255,255,255,0.3);color:rgb(240,235,225);text-decoration:none;border-radius:2px;font-size:13px'
+    )
+    panel.appendChild(alt)
+  }
+
+  var presentBlocked = function (embedUrl, harvested, linksCount) {
+    var panel = makeOverlay(
+      'This line-up is in an embedded frame',
+      'Your browser blocks the grabber from reading cross-origin embeds (such as Airtable), so only outer page links were visible. Open the embedded list or copy artists from it and paste them into Sable.'
+    )
+
+    var link = doc.createElement('a')
+    link.setAttribute('href', embedUrl)
+    link.setAttribute('target', '_blank')
+    link.setAttribute('rel', 'noopener noreferrer')
+    link.setAttribute('data-sable-embed-link', '1')
+    link.textContent = 'Open embedded list'
+    link.setAttribute(
+      'style',
+      'display:block;padding:14px;margin-bottom:14px;text-align:center;background:rgb(150,30,30);color:rgb(255,250,245);text-decoration:none;border-radius:2px;font-weight:600'
+    )
+    panel.appendChild(link)
+
+    if (harvested && linksCount > 0) {
+      var fallbackHref = handoffUrl + HASH + 'lineup=' + conventionId + '&data=' + encodeURIComponent(harvested)
+      var fallbackLabel = 'Import the ' + linksCount + (linksCount === 1 ? ' link' : ' links') + ' found anyway'
+      appendSecondaryLink(panel, fallbackHref, fallbackLabel, false)
+    }
+
+    finishOverlay(panel)
+  }
+
+  var present = function (harvested, embedUrl) {
+    var count = harvested ? harvested.split('\n').length : 0
+    /* A refused clipboard rejects (a quirky one may throw); the executor turns either into one caught rejection. The textarea below is the fallback. */
+    var clip = win.navigator && win.navigator.clipboard
+    if (clip) { new Promise(function (resolve) { resolve(clip.writeText(harvested)) }).catch(function () {}) }
+
+    var panel = makeOverlay(
+      'Sable found ' + count + ' artists',
+      'Copied to your clipboard. Tap below to import them, or paste them into the artist index yourself.'
+    )
+
+    var link = doc.createElement('a')
+    link.setAttribute('href', handoffUrl + HASH + 'lineup=' + conventionId + '&data=' + encodeURIComponent(harvested))
+    link.textContent = 'Import ' + count + ' artists into Sable'
+    link.setAttribute(
+      'style',
+      'display:block;padding:14px;margin-bottom:14px;text-align:center;background:rgb(150,30,30);color:rgb(255,250,245);text-decoration:none;border-radius:2px;font-weight:600'
+    )
+    panel.appendChild(link)
+
+    if (embedUrl) {
+      appendSecondaryLink(panel, embedUrl, 'Open embedded list', true)
+    }
+
+    var area = doc.createElement('textarea')
+    area.value = harvested
+    area.setAttribute('style', 'display:block;width:auto;min-width:0;height:38vh;background:rgb(16,16,16);color:rgb(230,225,215);border:1px solid rgba(255,255,255,0.2);border-radius:2px;padding:10px;font:12px ui-monospace,Menlo,monospace')
+    panel.appendChild(area)
+
+    finishOverlay(panel)
     try { area.focus(); area.select() } catch {}
   }
 
@@ -152,7 +229,13 @@ export function grabberBody() {
 
     if (quiet >= QUIET_PASSES || passes >= MAX_PASSES) {
       win.scrollTo(0, 0)
-      present(harvest())
+      var harvested = harvest()
+      var embedUrl = findEmbeddedRoster()
+      if (embedUrl && harvestedLinks <= 5) {
+        presentBlocked(embedUrl, harvested, harvestedLinks)
+      } else {
+        present(harvested, embedUrl)
+      }
       return
     }
     win.setTimeout(step, STEP)
@@ -162,26 +245,23 @@ export function grabberBody() {
 }
 /* eslint-enable no-empty */
 
-// Stringify the body into a bookmarklet, base64-encoded.
-//
-// The obvious version — collapsing the source onto one line and inlining it —
-// is quietly broken by the production minifier, which rewrites `'\n'` as a
-// template literal holding a *real* newline. Collapsing whitespace then turns
-// every line break in the harvest into a space, and the whole 500-artist list
-// arrives as one unparseable line. (Dev builds are unminified, so this only
-// ever showed up in a production browser.) Encoding instead of rewriting keeps
-// the minifier's output byte-for-byte, and as a bonus the base64 alphabet
-// cannot contain the `#` or `%` that would truncate or mangle a saved bookmark
-// — whatever the minifier does to the source.
+// The browser decodes the bookmarklet once before running it. Preserve the
+// minifier’s output, including real newlines inside template strings, and encode
+// URL delimiters such as # and % that could otherwise corrupt the bookmark.
 export function buildGrabber({ appUrl, conventionId }) {
-  // Interpolated inside the encoded source, so a stray quote would break out
-  // of the string literal it lands in.
-  const safe = (v) => String(v).replace(/['"\\`]/g, '')
-  const source = grabberBody
-    .toString()
-    .replace('SABLE_APP_URL', safe(appUrl))
-    .replace('SABLE_SHOW_ID', safe(conventionId))
-  return `javascript:eval(atob('${btoa(`(${source})()`)}'))`
+  const base = new URL(appUrl)
+  if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
+    throw new TypeError('Expected an HTTP(S) app base URL without credentials, query, or fragment')
+  }
+  if (typeof conventionId !== 'string' || !CONVENTION_ID.test(conventionId)) {
+    throw new TypeError('Expected a convention ID slug')
+  }
+  if (!base.pathname.endsWith('/')) base.pathname += '/'
+  const handoff = new URL('conventions', base).href
+  const source = `void (${grabberBody.toString()})(${JSON.stringify(handoff)},${JSON.stringify(conventionId)})`
+  // S1523 flags the scheme required for bookmarks. Only the bundled function
+  // runs, with the validated destination and convention passed as JSON strings.
+  return `javascript:${encodeURIComponent(source)}` // NOSONAR
 }
 
 // Where the app itself lives, so the grabber can hand a harvest back to it.

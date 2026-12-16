@@ -8,7 +8,7 @@
 // Same hand-rolled IndexedDB pattern as backend/local/localBlobs.js.
 import { refIdentity } from './imageRef'
 import { resolveImage } from './imageResolver'
-import { EMBEDDING_MODEL_ID, getEmbedder } from './embedder'
+import { EMBEDDING_MODEL_ID, getEmbedder, getTextEmbedder } from './embedder'
 
 // v2 keys vectors by photo identity (refIdentity), not by display URL: a signed
 // url changes every session, so the v1 index re-embedded every photo each time
@@ -91,8 +91,10 @@ export async function loadVectors(artists) {
 
 // Embed every not-yet-indexed photo in the collection. Incremental (existing
 // vectors are skipped) and fault-tolerant (one bad photo doesn't kill the
-// build). Returns the full identity → vector map when done.
-export async function buildStyleIndex(artists, { onProgress } = {}) {
+// build). Returns the full identity → vector map when done. An aborted
+// `signal` stops before the next photo and returns what is embedded so far,
+// without throwing: each vector is already stored.
+export async function buildStyleIndex(artists, { onProgress, signal } = {}) {
   const refs = collectRefs(artists)
   const existing = await loadVectors(artists)
   const missing = [...refs].filter(([id]) => !existing.has(id))
@@ -102,7 +104,10 @@ export async function buildStyleIndex(artists, { onProgress } = {}) {
   if (!missing.length) return existing
 
   const embed = await getEmbedder()
+  // Stop pressed while the model was downloading: don't start on the first photo.
+  if (signal?.aborted) return existing
   for (const [id, ref] of missing) {
+    if (signal?.aborted) break
     try {
       // Resolved here, not stored: a photo that can't be fetched right now is
       // skipped and picked up by a later build.
@@ -139,6 +144,23 @@ export async function vectorFor(src, cacheKey) {
     console.error('[tattoo] one-off embed failed:', cacheKey, e)
     return null
   }
+}
+
+// The vector for a search phrase (#186), kept beside the photo vectors under
+// the same model id, so a repeated search needs neither the model nor the
+// network. `phrase` is already normalised (textSearch.normaliseQuery). Throws
+// when the model can't load, so the search can say so. `cachedOnly` answers
+// from kept phrases alone (null when not kept), for a search restored from
+// the URL: only a tap may start the model download.
+export async function textVectorFor(phrase, { onProgress, cachedOnly = false } = {}) {
+  const key = `${EMBEDDING_MODEL_ID}:text:${phrase}`
+  const cached = await dbGetMany([key])
+  if (cached.has(key)) return cached.get(key)
+  if (cachedOnly) return null
+  const embedText = await getTextEmbedder({ onProgress })
+  const vec = await embedText(phrase)
+  await dbPut(key, vec)
+  return vec
 }
 
 // Test/reset helper: drops the whole index database (closing our own

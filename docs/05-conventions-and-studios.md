@@ -31,6 +31,26 @@ which of your saved artists are appearing at that edition of the show. Those nam
 artist's detail card and next to the artist in idea matches. (Automatic look-up is
 on the backlog; for now you set this yourself.)
 
+**Worth the trip?** Under the year buttons, each upcoming edition gets a one-line verdict
+with its reasons, worked out on your device from who's going and the line-up:
+
+- **Worth the trip**: at least one of your saved artists is going (marked attending or found
+  on the line-up). For a show more than 100 miles from Milton Keynes, that takes one of your
+  top five, two of your artists, or one plus two field-guide picks or studio stablemates.
+  Anything of yours at your local show counts.
+- **Maybe**: no saved artists, but a field-guide pick or an artist at a studio you follow is
+  there; or one artist outside your top five at a long trip (it adds *line-up not in yet*
+  when that one artist is all Sable knows). Your local show is never lower than Maybe.
+- **Skip it**: the line-up is in and has none of your artists or studios.
+- **Too early to say**: an early partial snapshot is shipped while bookings are still open, and
+  none of your artists or studios are on it yet (once you import a later list yourself, Sable
+  calls it normally).
+
+The reasons read like *6 of your artists, best #5 · 4 field-guide picks · 9 at studios you
+follow*. Wildcards never count towards a verdict. Outside those early snapshots, there's no line
+until there's something to go on (a line-up, or an artist marked going), and a past edition has
+none.
+
 **Editions.** Every show recurs, so each card holds its editions by year and opens on the
 next one. A row of year buttons under the dates (**2026 · 2027**) switches the whole card:
 dates, who's attending, the artist index and the winners all belong to that one edition.
@@ -43,6 +63,62 @@ next year's. An artist's detail card lists those past editions under **Attended*
 > announced anything shows its usual month with *(TBC)*. Check the show's own site before
 > booking travel. Once the latest edition in the app is over, its card says *This edition
 > has passed* under the dates; the order (nearest first) doesn't change.
+
+### Offline pack
+
+A convention hall often has no signal, which is exactly when you want to show an artist the
+reference photos you came with. **Offline pack** saves a show's artists, their photos and the
+ideas linked to them on this phone, so they open with no connection at all.
+
+![The Offline pack on a Radar card, ready](../public/guide/show-pack.png)
+
+It sits on every upcoming show's card, under *Your artists attending*. Tap it, and:
+
+1. **Choose who goes in.** Sable offers the artists you marked as going (already chosen) and
+   any other saved artists on the show's line-up, then your open ideas linked to the chosen
+   artists (you link an artist in the idea editor). Tap to add or drop any of them. A done idea
+   isn't offered.
+2. Tap **Prepare pack** while you have signal. It saves one photo at a time; **Stop** halts it
+   without losing what is already saved.
+3. Sable then reads every saved photo back off the phone, and only if all of them are there and
+   unchanged does the card say **Ready offline · checked** with the date and time it checked,
+   how many photos it saved and how much space they take.
+4. At the show, tap **Open pack**. A row of buttons under the title jumps straight to an
+   artist or to the ideas. Each artist shows their Instagram handle, rank, the **booth** the
+   show's line-up gives (or *No booth in the line-up*: Sable never guesses one), their styles
+   and your notes, then their photos. Tap a photo to see it full size, and tap it again to
+   close it. Your linked ideas follow, with their description and the notes on their
+   reference photos.
+
+![An offline pack, opened with no signal](../public/guide/show-pack-viewer.png)
+
+**What the other states mean.** A pack is never called ready unless that check passed.
+
+- **Not ready** names each photo it couldn't save and why: no connection, a download cut
+  short, a photo that couldn't be read, or **storage full** (it stops there; free some space or
+  choose fewer artists). **Try again** fetches only what is missing.
+- **Interrupted** means a run stopped before it finished: you tapped Stop, left the page, or
+  the app was closed or reloaded. **Resume** carries on from what was saved.
+- **Changed since you prepared it** appears when an artist in the pack gained or lost a photo
+  or an idea was edited. **Refresh pack** brings it up to date, downloading only the new
+  photos. Tapping an artist or idea on a prepared pack changes only what the next refresh
+  saves; it says *Not saved to the pack yet*, and **Undo** puts the choice back.
+- A photo that is a link to another site (an external portfolio address rather than a saved
+  copy) is listed as *on another site*. Sable doesn't fetch it: that site would refuse to hand
+  the photo over, and it isn't Sable's to take. Save a screenshot of it to the artist instead.
+
+**Check again** re-reads the saved photos (no network needed) and updates the time. Opening
+the panel or the pack does the same, so a photo the browser has since cleared shows as *Not on
+this phone* (or *Copy damaged*) and the pack stops saying it's ready. **Remove pack** asks first, then deletes the pack's copies from this
+phone. Your artists, ideas and their photos are untouched, and a photo another show's pack
+also uses stays for that pack.
+
+**Storage and its limits.** A pack lives on this phone only, in the browser's own storage. It
+is not synced and not a backup. The browser can clear it when the phone runs short of space
+(in Safari on an iPhone, a site you haven't visited for about a week of browsing can lose its
+storage; Sable added to your Home Screen keeps its own), so tap **Check again** before you set
+off. The card shows how much space the pack takes. Signing out deletes every pack on this
+phone, so the next account to sign in finds none.
 
 ### Artist index
 
@@ -70,6 +146,26 @@ otherwise walk past gets a reason to stop. Style matching only ever fires for an
 already in your gallery: the show's own list carries no style data, so nothing is guessed.
 Switch back to **All** for the plain, searchable A–Z list.
 
+#### Walking order
+
+When Sable has the show's floor plan for that edition (so far only Big London 2026), Top
+picks has two buttons: **Ranked** and **Walking order**. Walking order lists your Must see
+and field-guide picks as numbered stops, starting from the entrance and going each time to
+the nearest pick you haven't visited yet. It uses each stand's real position, because booth
+numbers zigzag across the hall. It is a sensible order, not a guaranteed shortest one.
+
+- Each stop leads with its number and booth, and **Close by** lists any Worth a look or
+  Wildcard artist within about three stands, saying which it is, so you can call in on the way.
+- **Elsewhere in the hall** lists picks whose booth isn't on the plan (tents, late additions).
+  Sable never guesses a position for them.
+- **Also on your list** has the Worth a look and Wildcard artists that aren't close to a stop,
+  so nothing from Top picks is missing. (If you have no Must see or field-guide picks at a
+  show, those artists become the stops instead.)
+- **Copy route** copies the whole list as text, ready to paste into Notes for the day.
+
+A floor plan belongs to one edition, like the line-up. 2027's route appears once the show
+publishes its plan and its stand positions are added to the app.
+
 #### Big London 2026 is already there
 
 The Big London Tattoo Show's published 2026 line-up ships with the app — **466 artists, with each
@@ -77,15 +173,20 @@ one's studio and booth number**. Tap **2026** on that card, open **Artist index*
 filter to **In your gallery** to see who you already follow, or search a booth number to find
 out who's on it.
 
+**2027 line-ups already shipped:** **Tattoo Freeze 2027** (135 exhibitors, snapshot taken while
+bookings remain open) and **Brighton 2027** (359 published exhibitors, studio and city
+listed) also arrive pre-loaded on their 2027 cards. Wait for each show's published 2027 floor
+plan before walking-order routes appear on 2027 cards.
+
 Two things it does that a plain list can't:
 
 - The header counts your own artists in the line-up, so you know at a glance how many of your
   shortlist will be in the room.
-- Searching matches the studio and booth as well as the name, so `No Regrets` or `Booth 315`
-  both work.
+- Searching matches the studio and booth (or city) as well as the name, so `No Regrets` or
+  `Booth 315` both work.
 
-The show was still adding artists when this snapshot was taken, so treat it as a floor. A
-later import merges into it rather than replacing it — see below.
+Each show was still adding artists when these snapshots were taken, so treat them as a floor. A
+later import merges into them rather than replacing them — see below.
 
 #### Grab it automatically (recommended for other shows)
 
@@ -93,23 +194,29 @@ Show sites load their artist list *as you scroll*, so selecting it by hand means
 artist into view first. The **grabber** does that for you — a bookmarklet that scrolls the
 page, reads every artist off it, and sends the list straight back to Sable.
 
-One-time setup:
+One-time setup (per show):
 
-1. In the artist index, tap **Copy the grabber**.
-2. In Safari, bookmark any page — then edit that bookmark, rename it *Grab line-up*, and
-   replace its **address** with what you copied.
+1. In that show's artist index, tap **Copy the grabber** (each copy is tied to the show card
+   you copied it from, and lands on that show's current edition — past edition tabs use paste only).
+2. Bookmark any page in your browser. Edit the bookmark, rename it (for example *Grab
+   Big London*), and replace its **address** with what you copied. If you already have a grabber
+   bookmark for that show, replace its address with a fresh copy.
 
-Then, for any show:
+Then, on that show's page:
 
 1. Open the show's artist list.
-2. Tap the **Grab line-up** bookmark. It scrolls the whole list (a few seconds) and shows
+2. Tap its **Grab** bookmark. It scrolls the whole list (a few seconds) and shows
    *Sable found N artists*.
 3. Tap **Import N artists into Sable** — the list lands in that show's index, and Sable
    confirms what arrived.
 
-On a Mac you can skip the bookmark and paste the grabber into the browser console on the
-artist list page instead. The grabber only reads the page you run it on, and only ever hands
-data to Sable itself.
+The grabber reads the page where you run it and sends the line-up back to that show in Sable.
+
+> **Embedded rosters (e.g. Tattoo Freeze):** shows that publish their artist list inside a
+> cross-origin embed such as an Airtable frame show a *Paste this one in* notice instead of
+> the grabber button, because browsers block bookmarklets from reading across frames. If you run
+> a saved grabber on a page with an embedded roster anyway, it links directly to the embed and
+> also offers to import any outer page links it found.
 
 #### Or paste it in
 
@@ -139,8 +246,9 @@ sent anywhere — the list is parsed on the device.
   flag the *Your artists attending* line sets.
 
 A later import **merges** rather than replaces, so re-pasting an updated line-up keeps
-everything you'd already worked through — and an imported entry wins over a shipped one, so a
-moved booth gets corrected rather than duplicated. **Clear list** empties the index, including
+everything you'd already worked through — an imported entry wins over a shipped one (so a
+moved booth gets corrected rather than duplicated), and pasting an `@handle` for an artist
+who was listed without one upgrades that row in place rather than adding a duplicate. **Clear list** empties the index, including
 a shipped line-up, and it stays cleared until you import again. Anything you import is stored
 on this device only (it's re-importable in seconds). Artists and attendance you save
 follow the selected library storage: device-local by default, synced only in

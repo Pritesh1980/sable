@@ -14,8 +14,9 @@ The **Artists** page is where browsing and organising live. A sticky bar at the 
 **view switch** (**Wall**, **Strip**, **Compare**, **Grid**) and a **Filter** button. Tap
 **Filter** to open the style tags and pick one: it narrows every view, the Wall included,
 and shows as a chip in the bar. Tap the chip's name to pick another style, or its **×** to clear it. The header's **Tools** menu holds
-**Rank**, **Browse**, **Map** and **Manage**, each with a line saying what it does. The
-**Wall** is the default. Everyday ranking happens on it: see
+**Rank**, **Browse**, **Map** and **Manage**, each with a line saying what it does. With a
+keyboard, use the arrow keys to choose a tool, Enter to open it, or Escape to return to
+**Tools**. The **Wall** is the default. Everyday ranking happens on it: see
 [Ranking your favourites](#ranking-your-favourites) below. With no artists saved yet, every
 view shows **+ Add artist**, which opens the same capture form as **+ Add** in the header.
 
@@ -61,6 +62,29 @@ Put artists side by side, each as a name and one column of large photos: two on 
 up to four on a wider screen.
 
 ![Compare view](../public/guide/gallery-compare.png)
+
+Under each name is how you can get to that artist, soonest first, one short line each:
+
+- a **pin** for their soonest guest spot within your Nearby soon radius, in the next 90 days;
+- a **ticket** for the soonest convention you've marked them as attending on the Radar
+  (including from a show's line-up, with **Attending?**);
+- a **shop** for their studio's city.
+
+Miles are approximate driving distances from Milton Keynes ("local" means in Milton Keynes);
+a note above the columns says so whenever any are shown.
+Nothing shows for a way that isn't known: a studio still marked TBC, a city the app can't
+place, or a show that's over.
+
+#### Finalists for an idea
+On the Plan page, **Side by side** at the foot of an idea opens this view already set up for it: the idea's
+reference photos at the top, so every artist is judged against the same picture, and the
+artists Plan suggested for it (plus any you linked) in the columns. When there are more
+finalists than fit, a row of their names sits above the columns: tap a highlighted name to
+take that artist out, or another name to bring them in (when both columns are full, they
+take the right-hand one).
+**← Plan**, or the browser's Back, returns to Plan.
+
+![Compare finalists for an idea, with where each artist can be reached](../public/guide/compare-finalists.png)
 
 ---
 
@@ -159,7 +183,8 @@ The Artists page keeps its own ranking tools for when you're already there organ
 
 - The Wall's **Top 5** and the order of every Artists view.
 - Artist suggestions on **Plan**, in **Ideas** and in **AI**: shared styles come first, and
-  rank breaks the ties.
+  rank breaks the ties. On Plan and in Ideas, an idea's photos can also move artists up once
+  the style index has seen them.
 - Your **taste**: higher-ranked artists count for more in **Similar ink**, the taste line and
   the **taste map**.
 - **Your taste over time** on Plan, which notes rank changes once a day.
