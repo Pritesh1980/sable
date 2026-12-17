@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -22,7 +22,7 @@ import {
   safeFetchText,
   verifySourcePage,
 } from './sources.js'
-import { renderHtmlDigest, renderMarkdownDigest, sableAddUrl } from './render.js'
+import { normalizeAppUrl, renderHtmlDigest, renderMarkdownDigest, sableAddUrl } from './render.js'
 import { sendViaResend } from './send.js'
 import { parseArgs, runScout } from './run.js'
 import { loadThumbnails } from './thumbnails.js'
@@ -889,6 +889,79 @@ describe('--deliver (#310)', () => {
       assert.equal(calls.length, 1)
       assert.match(calls[0].body.html, /https:\/\/sable\.example\/gallery\?add=1&amp;handle=/)
       assert.equal(existsSync(path.join(dir, 'h.json')), true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('review fixes (#310)', () => {
+  it('an empty value in the shell switches a key off', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-env-'))
+    try {
+      const file = path.join(dir, 'env')
+      writeFileSync(file, 'RESEND_API_KEY=re_file\nGEMINI_API_KEY=g_file\n')
+      const env = loadScoutEnv(file, { RESEND_API_KEY: '' })
+      assert.equal(env.RESEND_API_KEY, '')
+      assert.equal(env.GEMINI_API_KEY, 'g_file')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('finds Safari-style "name 2.json" copies and searches several folders', () => {
+    const a = mkdtempSync(path.join(tmpdir(), 'scout-a-'))
+    const b = mkdtempSync(path.join(tmpdir(), 'scout-b-'))
+    try {
+      writeFileSync(path.join(a, 'tattoo-backup-2026-12-10.json'), '{}')
+      writeFileSync(path.join(b, 'tattoo-backup-2026-12-10 2.json'), '{}')
+      const later = new Date(Date.now() + 60_000)
+      utimesSync(path.join(b, 'tattoo-backup-2026-12-10 2.json'), later, later)
+      const found = findLatestBackup([a, path.join(a, 'missing'), b], { now: new Date('2026-12-16T09:00:00Z') })
+      assert.equal(path.basename(found.path), 'tattoo-backup-2026-12-10 2.json')
+    } finally {
+      rmSync(a, { recursive: true, force: true })
+      rmSync(b, { recursive: true, force: true })
+    }
+  })
+
+  it('normalises the app URL: http(s) only, no /gallery, query or hash', () => {
+    assert.equal(normalizeAppUrl('https://sable.example/app/gallery?view=wall#x'), 'https://sable.example/app')
+    assert.equal(normalizeAppUrl('https://sable.example/'), 'https://sable.example')
+    assert.equal(normalizeAppUrl('sable.example'), '')
+    assert.equal(normalizeAppUrl('javascript:alert(1)'), '')
+    assert.equal(sableAddUrl('https://sable.example/gallery', { handle: 'a1' }), 'https://sable.example/gallery?add=1&handle=a1')
+  })
+
+  it('--deliver treats a bad app URL as missing; --send refuses it', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-url-'))
+    const env = { RESEND_API_KEY: 're_x', SCOUT_EMAIL_TO: 'me@example.com', SCOUT_APP_URL: 'sable.example' }
+    const noFetch = async () => { throw new Error('should not send') }
+    try {
+      const result = await runScout(['--deliver', '--offline', '--out', dir, '--history', path.join(dir, 'h.json')], env, { fetchImpl: noFetch })
+      assert.equal(result.sent, false)
+      assert.match(result.delivery, /SCOUT_APP_URL/)
+      await assert.rejects(runScout(['--send', '--offline', '--out', dir], env, { fetchImpl: noFetch }), /SCOUT_APP_URL/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('never emails a digest with no picks', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-empty-'))
+    const history = path.join(dir, 'h.json')
+    const opts = { fetchImpl: async () => { throw new Error('should not send') } }
+    try {
+      for (let i = 0; i < 10; i += 1) {
+        const run = await runScout(['--offline', '--count', '20', '--out', dir, '--history', history], {}, opts)
+        if (!run.picksList.length) break
+        recordDismissals(history, run.picksList.map((p) => p.handle))
+      }
+      const env = { RESEND_API_KEY: 're_x', SCOUT_EMAIL_TO: 'me@example.com', SCOUT_APP_URL: 'https://sable.example' }
+      const result = await runScout(['--deliver', '--offline', '--out', dir, '--history', history], env, opts)
+      assert.equal(result.picks, 0)
+      assert.equal(result.sent, false)
+      assert.match(result.delivery, /no picks/)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

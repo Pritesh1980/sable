@@ -15,10 +15,10 @@ import {
   fetchRosterCandidates,
   mergeAndRankCandidates,
 } from './sources.js'
-import { renderHtmlDigest, renderMarkdownDigest } from './render.js'
+import { normalizeAppUrl, renderHtmlDigest, renderMarkdownDigest } from './render.js'
 import { sendViaResend } from './send.js'
 import { loadThumbnails } from './thumbnails.js'
-import { DEFAULT_BACKUP_DIR, DEFAULT_ENV_FILE, STALE_BACKUP_DAYS, findLatestBackup, loadScoutEnv } from './config.js'
+import { DEFAULT_BACKUP_DIRS, DEFAULT_ENV_FILE, STALE_BACKUP_DAYS, findLatestBackup, loadScoutEnv } from './config.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_OUT_DIR = path.join(HERE, 'out')
@@ -34,7 +34,8 @@ Usage:
 Options:
   --backup <path>     Sable v1/v2 backup JSON (defaults to DEFAULT_ARTISTS);
                       "latest" picks the newest tattoo-backup-*.json in
-                      SCOUT_BACKUP_DIR (default ~/Downloads)
+                      SCOUT_BACKUP_DIR (default ~/Downloads and iCloud
+                      Drive's Downloads)
   --count <n>         Number of picks to include (default: 5)
   --out <dir>         Directory for .md and .html previews
   --history <path>    Path to sent/dismissed JSON history
@@ -131,21 +132,21 @@ export async function runScout(
     const missing = [
       !env.RESEND_API_KEY && 'RESEND_API_KEY',
       !opts.to && 'SCOUT_EMAIL_TO',
-      !opts.appUrl && 'SCOUT_APP_URL',
+      !normalizeAppUrl(opts.appUrl) && 'SCOUT_APP_URL',
     ].filter(Boolean)
     if (missing.length) delivery = `preview only (missing ${missing.join(', ')})`
     else { opts.send = true; delivery = 'send' }
   }
 
-  if (opts.send && !opts.appUrl) {
-    throw new Error('--app-url or SCOUT_APP_URL is required when --send is passed (refusing to link real emails to the public demo).')
+  if (opts.send && !normalizeAppUrl(opts.appUrl)) {
+    throw new Error('--app-url or SCOUT_APP_URL must be an http(s) URL when --send is passed (refusing to link real emails to the public demo).')
   }
 
   let backupAgeDays = null
   if (opts.backup === 'latest') {
-    const dir = env.SCOUT_BACKUP_DIR || DEFAULT_BACKUP_DIR
-    const latest = findLatestBackup(dir, { now })
-    if (!latest) throw new Error(`--backup latest: no tattoo-backup-*.json in ${dir}. Export one from Sable (Settings → Export backup).`)
+    const dirs = env.SCOUT_BACKUP_DIR ? [env.SCOUT_BACKUP_DIR] : DEFAULT_BACKUP_DIRS
+    const latest = findLatestBackup(dirs, { now })
+    if (!latest) throw new Error(`--backup latest: no tattoo-backup-*.json in ${dirs.join(' or ')}. Export one from Sable (Settings → Export backup).`)
     opts.backup = latest.path
     backupAgeDays = latest.ageDays
   }
@@ -200,6 +201,12 @@ export async function runScout(
   const htmlPath = path.join(opts.out, `digest-${stamp}.html`)
   writeFileSync(mdPath, md, 'utf8')
   writeFileSync(htmlPath, html, 'utf8')
+
+  // An empty digest is a note to the operator, not an email.
+  if (opts.send && picks.length === 0) {
+    opts.send = false
+    delivery = 'not sent (no picks)'
+  }
 
   let sentResult = null
   if (opts.send) {

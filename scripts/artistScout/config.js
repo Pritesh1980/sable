@@ -5,7 +5,12 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const DEFAULT_ENV_FILE = path.join(os.homedir(), '.config', 'sable-scout', 'env')
-export const DEFAULT_BACKUP_DIR = path.join(os.homedir(), 'Downloads')
+// A Mac export lands in ~/Downloads; an iPhone export saved to iCloud Drive's
+// Downloads syncs here without AirDrop.
+export const DEFAULT_BACKUP_DIRS = [
+  path.join(os.homedir(), 'Downloads'),
+  path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', 'Downloads'),
+]
 export const STALE_BACKUP_DAYS = 30
 
 // Only these keys are read from the file, so it can't change PATH, NODE_OPTIONS
@@ -20,7 +25,8 @@ const ENV_KEYS = new Set([
   'SCOUT_BACKUP_DIR',
 ])
 
-const BACKUP_NAME = /^tattoo-backup-(\d{4}-\d{2}-\d{2})(?: ?\(\d+\))?\.json$/
+// Browsers number repeat downloads "name (1).json" (Chrome) or "name 2.json" (Safari).
+const BACKUP_NAME = /^tattoo-backup-(\d{4}-\d{2}-\d{2})(?: ?\(\d+\)| \d+)?\.json$/
 
 function unquote(value) {
   const v = value.trim()
@@ -28,7 +34,8 @@ function unquote(value) {
   return v
 }
 
-// Values already in the environment win over the file.
+// Values already in the environment win over the file, an empty one included:
+// RESEND_API_KEY= in the shell switches sending off for that run.
 export function loadScoutEnv(file = DEFAULT_ENV_FILE, env = process.env) {
   if (!file || !existsSync(file)) return { ...env }
   const fromFile = {}
@@ -43,20 +50,22 @@ export function loadScoutEnv(file = DEFAULT_ENV_FILE, env = process.env) {
     fromFile[key] = unquote(body.slice(eq + 1))
   }
   const merged = { ...fromFile }
-  for (const [key, value] of Object.entries(env)) if (value !== undefined && value !== '') merged[key] = value
+  for (const [key, value] of Object.entries(env)) if (value !== undefined) merged[key] = value
   return merged
 }
 
 // Newest by the date in the filename (what Sable writes), then by mtime for
-// the browser's "(1)" duplicates of the same day.
-export function findLatestBackup(dir = DEFAULT_BACKUP_DIR, { now = new Date() } = {}) {
-  if (!dir || !existsSync(dir)) return null
+// a browser's numbered copies of the same day. Takes one folder or several.
+export function findLatestBackup(dirs = DEFAULT_BACKUP_DIRS, { now = new Date() } = {}) {
   const found = []
-  for (const name of readdirSync(dir)) {
-    const match = name.match(BACKUP_NAME)
-    if (!match) continue
-    const full = path.join(dir, name)
-    found.push({ path: full, date: match[1], mtime: statSync(full).mtimeMs })
+  for (const dir of [dirs].flat().filter(Boolean)) {
+    if (!existsSync(dir)) continue
+    for (const name of readdirSync(dir)) {
+      const match = name.match(BACKUP_NAME)
+      if (!match) continue
+      const full = path.join(dir, name)
+      found.push({ path: full, date: match[1], mtime: statSync(full).mtimeMs })
+    }
   }
   if (!found.length) return null
   found.sort((a, b) => b.date.localeCompare(a.date) || b.mtime - a.mtime)

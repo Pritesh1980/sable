@@ -51,16 +51,31 @@ function verificationBadgeText(pick) {
   return 'Sable curated pool'
 }
 
+// The Sable base the links open: http(s) only, with any /gallery, query or
+// hash someone pasted from the address bar removed. '' when it isn't a URL.
+export function normalizeAppUrl(appUrl = '') {
+  const raw = String(appUrl || '').trim()
+  if (!/^https?:\/\//i.test(raw)) return ''
+  try {
+    const url = new URL(raw)
+    url.search = ''
+    url.hash = ''
+    url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/gallery$/, '')
+    return url.href.replace(/\/+$/, '')
+  } catch {
+    return ''
+  }
+}
+
 // Sable reads handle/name/tags from this link and opens Quick Add prefilled
 // (src/data/addLink.js, #310), validating each field itself.
 export function sableAddUrl(appUrl = 'https://pritesh1980.github.io/sable', pick = null) {
-  const base = safeHttpUrl(appUrl) || 'https://pritesh1980.github.io/sable'
-  const trimmed = base.replace(/\/+$/, '')
+  const base = normalizeAppUrl(appUrl) || 'https://pritesh1980.github.io/sable'
   const params = new URLSearchParams({ add: '1' })
   if (pick?.handle) params.set('handle', pick.handle)
   if (pick?.name && pick.name !== pick.handle) params.set('name', pick.name)
   if (pick?.tags?.length) params.set('tags', pick.tags.join(','))
-  return `${trimmed}/gallery?${params.toString().replace(/%2C/g, ',')}`
+  return `${base}/gallery?${params.toString().replace(/%2C/g, ',')}`
 }
 
 // A weekly run reads the newest backup it can find. Past a month, the library

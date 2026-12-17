@@ -1,9 +1,9 @@
 // /gallery?add=1&handle=…&name=…&tags=… opens Quick Add prefilled, the same
 // { handle, name, tags } the Wall's Consider shelf passes. Scout's digest
-// emails link here (#310). A link is outside input: every field is checked
-// against the allowlists screenshot intake uses, and anything else is dropped.
-import { normaliseHandle } from './lineup'
-import { STYLE_TAGS } from './artists'
+// emails link here (#310). A link is outside input: the handle goes through
+// the same parser Quick Add saves with (Instagram hosts only, no reserved
+// paths), tags through the style allowlist, and anything else is dropped.
+import { STYLE_TAGS, parseInstagramHandle } from './artists'
 
 const NAME_MAX = 80
 
@@ -18,7 +18,8 @@ function cleanName(raw = '') {
 
 export function parseAddLink(searchParams) {
   if (!searchParams) return null
-  const handle = normaliseHandle(searchParams.get('handle') || '')
+  const parsed = parseInstagramHandle(searchParams.get('handle') || '').toLowerCase()
+  const handle = /[a-z0-9]/.test(parsed) ? parsed : ''
   const name = cleanName(searchParams.get('name') || '')
   const tags = [...new Set(String(searchParams.get('tags') || '').split(',').map((t) => t.trim()))]
     .filter((t) => STYLE_TAGS.includes(t))

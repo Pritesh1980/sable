@@ -19,6 +19,12 @@ describe('parseAddLink (#310)', () => {
     expect(parseAddLink(params('handle=<script>&name=X'))).toEqual({ handle: '', name: 'X', tags: [] })
   })
 
+  it('uses Quick Add\'s own handle rules: Instagram hosts only, no reserved paths (codex review)', () => {
+    expect(parseAddLink(params('handle=https://fakeinstagram.com/someone'))).toBeNull()
+    expect(parseAddLink(params('handle=reel'))).toBeNull()
+    expect(parseAddLink(params('handle=https://www.instagram.com/Ien_Levin/')).handle).toBe('ien_levin')
+  })
+
   it('keeps only the six style tags, once each', () => {
     expect(parseAddLink(params('handle=a1&tags=realism,javascript:alert(1),realism,neo-trad')).tags).toEqual(['realism'])
   })

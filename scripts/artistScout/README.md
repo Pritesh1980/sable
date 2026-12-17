@@ -83,7 +83,9 @@ Each pick's **Open Quick Add** link carries its handle, name and styles (`/galle
 
 ## Weekly run
 
-`weekly.sh` runs Scout unattended: the newest `tattoo-backup-*.json` in `~/Downloads` (`--backup latest`), keys from `~/.config/sable-scout/env`, and `--deliver`, which emails the digest when Resend, a recipient and an app URL are all set, and otherwise writes the preview and names what's missing. If the backup is more than 30 days old, the digest asks for a fresh export, because artists saved since would be suggested again.
+`weekly.sh` runs Scout unattended: the newest `tattoo-backup-*.json` in `~/Downloads` or iCloud Drive's Downloads, where an iPhone export saved to iCloud Drive arrives (`--backup latest`); keys from `~/.config/sable-scout/env`; and `--deliver`, which emails the digest when Resend, a recipient and a valid app URL are all set, and otherwise writes the preview and names what's missing. A digest with no picks is never emailed. If the backup is more than 30 days old, the digest asks for a fresh export, because artists saved since would be suggested again.
+
+A run that fails or sends nothing posts a macOS notification. The likeliest first failure is macOS privacy: a launchd job may not be allowed to read `~/Downloads` or iCloud Drive. If the notification says so, either give `/bin/bash` access in System Settings → Privacy & Security → Files and Folders (or Full Disk Access), or point `SCOUT_BACKUP_DIR` at an unprotected folder you save backups to.
 
 1. Keys, outside the repo (only the keys in `env.example` are read):
 
