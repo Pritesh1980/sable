@@ -18,6 +18,7 @@ import {
 import { renderHtmlDigest, renderMarkdownDigest } from './render.js'
 import { sendViaResend } from './send.js'
 import { loadThumbnails } from './thumbnails.js'
+import { DEFAULT_BACKUP_DIR, DEFAULT_ENV_FILE, STALE_BACKUP_DAYS, findLatestBackup, loadScoutEnv } from './config.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const DEFAULT_OUT_DIR = path.join(HERE, 'out')
@@ -31,7 +32,9 @@ Usage:
   node scripts/artistScout/run.js [options]
 
 Options:
-  --backup <path>     Sable v1/v2 backup JSON (defaults to DEFAULT_ARTISTS)
+  --backup <path>     Sable v1/v2 backup JSON (defaults to DEFAULT_ARTISTS);
+                      "latest" picks the newest tattoo-backup-*.json in
+                      SCOUT_BACKUP_DIR (default ~/Downloads)
   --count <n>         Number of picks to include (default: 5)
   --out <dir>         Directory for .md and .html previews
   --history <path>    Path to sent/dismissed JSON history
@@ -45,6 +48,8 @@ Options:
   --record            Save selected handles to history even without --send
   --dismiss <handles> Comma-separated handles to exclude in future runs, then exit
   --send              Send the digest via Resend (requires RESEND_API_KEY and --app-url)
+  --deliver           Send if Resend, recipient and app URL are all set; otherwise
+                      write the preview and say what is missing (weekly job)
   --to <email>        Recipient email (or SCOUT_EMAIL_TO)
   --from <email>      Sender email (or SCOUT_EMAIL_FROM)
   --help              Show this help text
@@ -65,6 +70,7 @@ export function parseArgs(argv = [], env = process.env) {
     ignoreHistory: false,
     record: false,
     send: false,
+    deliver: false,
     to: env.SCOUT_EMAIL_TO || '',
     from: env.SCOUT_EMAIL_FROM || 'Sable Scout <onboarding@resend.dev>',
     dismiss: '',
@@ -94,6 +100,7 @@ export function parseArgs(argv = [], env = process.env) {
     else if (arg === '--ignore-history') opts.ignoreHistory = true
     else if (arg === '--record') opts.record = true
     else if (arg === '--send') opts.send = true
+    else if (arg === '--deliver') opts.deliver = true
     else if (arg === '--to') opts.to = next()
     else if (arg === '--from') opts.from = next()
     else if (arg === '--dismiss') opts.dismiss = next()
@@ -104,7 +111,7 @@ export function parseArgs(argv = [], env = process.env) {
 export async function runScout(
   argv = process.argv.slice(2),
   env = process.env,
-  { fetchImpl = globalThis.fetch, lookupImpl } = {}
+  { fetchImpl = globalThis.fetch, lookupImpl, now = new Date() } = {}
 ) {
   const opts = parseArgs(argv, env)
   if (opts.help) {
@@ -119,8 +126,28 @@ export async function runScout(
     return { dismissed: added }
   }
 
+  let delivery = opts.send ? 'send' : 'preview'
+  if (opts.deliver && !opts.send) {
+    const missing = [
+      !env.RESEND_API_KEY && 'RESEND_API_KEY',
+      !opts.to && 'SCOUT_EMAIL_TO',
+      !opts.appUrl && 'SCOUT_APP_URL',
+    ].filter(Boolean)
+    if (missing.length) delivery = `preview only (missing ${missing.join(', ')})`
+    else { opts.send = true; delivery = 'send' }
+  }
+
   if (opts.send && !opts.appUrl) {
     throw new Error('--app-url or SCOUT_APP_URL is required when --send is passed (refusing to link real emails to the public demo).')
+  }
+
+  let backupAgeDays = null
+  if (opts.backup === 'latest') {
+    const dir = env.SCOUT_BACKUP_DIR || DEFAULT_BACKUP_DIR
+    const latest = findLatestBackup(dir, { now })
+    if (!latest) throw new Error(`--backup latest: no tattoo-backup-*.json in ${dir}. Export one from Sable (Settings → Export backup).`)
+    opts.backup = latest.path
+    backupAgeDays = latest.ageDays
   }
 
   const input = loadInput({ backupPath: opts.backup })
@@ -156,12 +183,13 @@ export async function runScout(
     { count: opts.count, verifyUrls: allowWeb, fetchImpl, lookupImpl }
   )
 
-  const generatedAt = new Date().toISOString()
+  const generatedAt = now.toISOString()
   const { byHandle: thumbnails, warnings: thumbnailWarnings } = loadThumbnails(opts.thumbnails, picks)
   const meta = {
     generatedAt,
     sourceLabel: input.sourceLabel,
     appUrl: opts.appUrl || DEFAULT_PREVIEW_APP_URL,
+    staleBackupDays: backupAgeDays !== null && backupAgeDays > STALE_BACKUP_DAYS ? backupAgeDays : null,
   }
   const md = renderMarkdownDigest({ picks, profile, meta })
   const html = renderHtmlDigest({ picks, profile, meta, thumbnails })
@@ -203,6 +231,7 @@ export async function runScout(
 
   const summary = {
     source: input.sourceLabel,
+    backupAgeDays,
     picks: picks.length,
     thumbnails: thumbnails.size,
     thumbnailWarnings,
@@ -210,6 +239,7 @@ export async function runScout(
     webErrors: roster.diagnostics.errors.length,
     geminiStatus: gemini.skipped ? `skipped (${gemini.reason})` : `returned ${gemini.candidates.length} grounded candidates`,
     sent: Boolean(sentResult),
+    delivery,
     mdPath,
     htmlPath,
   }
@@ -219,7 +249,8 @@ export async function runScout(
 
 const isDirect = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
 if (isDirect) {
-  runScout().catch((err) => {
+  // Only a real run reads the private env file; tests pass their own env.
+  runScout(process.argv.slice(2), loadScoutEnv(process.env.SCOUT_ENV_FILE || DEFAULT_ENV_FILE)).catch((err) => {
     console.error(`[artist-scout] ${err.message}`)
     process.exit(1)
   })

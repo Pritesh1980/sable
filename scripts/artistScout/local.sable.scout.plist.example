@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Weekly Sable Scout. Install: see scripts/artistScout/README.md "Weekly run".
+     The install command fills in REPO and HOME. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.sable.scout</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>REPO/scripts/artistScout/weekly.sh</string>
+  </array>
+  <!-- Saturday 08:00. If the Mac is asleep then, launchd runs it on wake. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>6</integer>
+    <key>Hour</key>
+    <integer>8</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>HOME/Library/Logs/sable-scout.log</string>
+  <key>StandardErrorPath</key>
+  <string>HOME/Library/Logs/sable-scout.log</string>
+  <key>RunAtLoad</key>
+  <false/>
+</dict>
+</plist>

@@ -51,10 +51,24 @@ function verificationBadgeText(pick) {
   return 'Sable curated pool'
 }
 
-export function sableAddUrl(appUrl = 'https://pritesh1980.github.io/sable') {
+// Sable reads handle/name/tags from this link and opens Quick Add prefilled
+// (src/data/addLink.js, #310), validating each field itself.
+export function sableAddUrl(appUrl = 'https://pritesh1980.github.io/sable', pick = null) {
   const base = safeHttpUrl(appUrl) || 'https://pritesh1980.github.io/sable'
   const trimmed = base.replace(/\/+$/, '')
-  return `${trimmed}/gallery?add=1`
+  const params = new URLSearchParams({ add: '1' })
+  if (pick?.handle) params.set('handle', pick.handle)
+  if (pick?.name && pick.name !== pick.handle) params.set('name', pick.name)
+  if (pick?.tags?.length) params.set('tags', pick.tags.join(','))
+  return `${trimmed}/gallery?${params.toString().replace(/%2C/g, ',')}`
+}
+
+// A weekly run reads the newest backup it can find. Past a month, the library
+// it knows has likely drifted: new saves would be suggested again.
+export function staleBackupNote(meta = {}) {
+  const days = Number(meta.staleBackupDays)
+  if (!Number.isFinite(days) || days <= 0) return ''
+  return `Your library backup is ${Math.floor(days)} days old. Export a fresh one (Settings → Export backup) so Scout skips artists you've added since.`
 }
 
 export function renderMarkdownDigest({ picks = [], profile = {}, meta = {} } = {}) {
@@ -70,6 +84,8 @@ export function renderMarkdownDigest({ picks = [], profile = {}, meta = {} } = {
     `Profile source: ${sourceLabel} · Excluded handles: ${profile.excludedHandles?.size || 0}`,
     ``,
   ]
+  const stale = staleBackupNote(meta)
+  if (stale) lines.push(`> ${stale}`, ``)
 
   if (picks.length === 0) {
     lines.push('No fresh candidates passed exclusions this run. Try running with `--ignore-history` or adding `GEMINI_API_KEY` for web-grounded search.')
@@ -91,7 +107,7 @@ export function renderMarkdownDigest({ picks = [], profile = {}, meta = {} } = {
     lines.push(`- **Instagram:** ${safeHttpUrl(pick.instagramUrl)}`)
     const srcUrl = safeHttpUrl(pick.sourceUrl)
     if (srcUrl) lines.push(`- **Source page:** ${srcUrl}`)
-    lines.push(`- **Open Quick Add in Sable:** ${sableAddUrl(meta.appUrl)}`)
+    lines.push(`- **Open Quick Add in Sable:** ${sableAddUrl(meta.appUrl, pick)}`)
     lines.push('')
   })
 
@@ -129,7 +145,7 @@ function renderCardHtml(pick, index, appUrl, thumbnail, imageMode) {
   const badge = verificationBadgeText(pick)
   const igUrl = safeHttpUrl(pick.instagramUrl)
   const srcUrl = safeHttpUrl(pick.sourceUrl)
-  const addUrl = safeHttpUrl(sableAddUrl(appUrl))
+  const addUrl = safeHttpUrl(sableAddUrl(appUrl, pick))
   const tagsLine = (pick.tags || []).map((t) => `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 8px;border:1px solid #35302B;border-radius:2px;font-family:monospace;font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#C8A97E;">${escapeHtml(t)}</span>`).join('')
   const identity = `
     <p style="margin:0 0 4px 0;font-family:monospace;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#C8A97E;">
@@ -193,6 +209,7 @@ export function renderHtmlDigest({ picks = [], profile = {}, meta = {}, thumbnai
               <p style="margin:0;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#9B958E;">
                 Seeded from ${escapeHtml(meta.sourceLabel || 'your Sable library')} (${escapeHtml(topStyles)}) &middot; ${escapeHtml(generatedDate)}
               </p>
+              ${staleBackupNote(meta) ? `<p style="margin:10px 0 0 0;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#C8A97E;">${escapeHtml(staleBackupNote(meta))}</p>` : ''}
             </td>
           </tr>
           <tr><td style="height:20px;"></td></tr>
