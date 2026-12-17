@@ -78,3 +78,31 @@ GEMINI_API_KEY=... RESEND_API_KEY=re_... SCOUT_APP_URL=https://your-sable-app.ex
   --to you@example.com \
   --from "Sable Scout <onboarding@resend.dev>"
 ```
+
+Each pick's **Open Quick Add** link carries its handle, name and styles (`/gallery?add=1&handle=…&name=…&tags=…`), so Sable opens Quick Add already filled in. Sable checks every field itself (`src/data/addLink.js`).
+
+## Weekly run
+
+`weekly.sh` runs Scout unattended: the newest `tattoo-backup-*.json` in `~/Downloads` or iCloud Drive's Downloads, where an iPhone export saved to iCloud Drive arrives (`--backup latest`); keys from `~/.config/sable-scout/env`; and `--deliver`, which emails the digest when Resend, a recipient and a valid app URL are all set, and otherwise writes the preview and names what's missing. A digest with no picks is never emailed. If the backup is more than 30 days old, the digest asks for a fresh export, because artists saved since would be suggested again.
+
+A run that fails or sends nothing posts a macOS notification. The likeliest first failure is macOS privacy: a launchd job may not be allowed to read `~/Downloads` or iCloud Drive. If the notification says so, either give `/bin/bash` access in System Settings → Privacy & Security → Files and Folders (or Full Disk Access), or point `SCOUT_BACKUP_DIR` at an unprotected folder you save backups to.
+
+1. Keys, outside the repo (only the keys in `env.example` are read):
+
+   ```bash
+   mkdir -p ~/.config/sable-scout && cp scripts/artistScout/env.example ~/.config/sable-scout/env && chmod 600 ~/.config/sable-scout/env
+   ```
+
+2. Try it once by hand from the main checkout:
+
+   ```bash
+   scripts/artistScout/weekly.sh
+   ```
+
+3. Schedule it for Saturdays at 08:00 (run from the main checkout):
+
+   ```bash
+   sed -e "s#REPO#$PWD#" -e "s#HOME#$HOME#g" scripts/artistScout/local.sable.scout.plist.example > ~/Library/LaunchAgents/local.sable.scout.plist && launchctl load ~/Library/LaunchAgents/local.sable.scout.plist
+   ```
+
+   The log is `~/Library/Logs/sable-scout.log`. To stop it: `launchctl unload ~/Library/LaunchAgents/local.sable.scout.plist`.

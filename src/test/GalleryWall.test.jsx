@@ -76,4 +76,12 @@ describe('Artists page wall (#220)', () => {
     expect(screen.queryByRole('dialog', { name: 'Add an artist' })).toBeNull()
     expect(probe.location.search).toBe('?demo=1')
   })
+
+  it('?add=1 with an artist opens the modal prefilled, and closing strips every add param (#310)', () => {
+    renderGallery('/gallery?add=1&handle=ien_levin&name=Ien%20Levin&tags=blackwork&demo=1')
+    const dialog = screen.getByRole('dialog', { name: 'Add an artist' })
+    expect(within(dialog).getByPlaceholderText(/handle or instagram url/i).value).toContain('ien_levin')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(probe.location.search).toBe('?demo=1')
+  })
 })

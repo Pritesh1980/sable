@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { X } from 'lucide-react'
+import { parseAddLink } from '../data/addLink'
 import { takeSharedImage } from '../sw/shareTarget'
 import {
   DndContext,
@@ -175,8 +176,9 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
   const [sharedFile, setSharedFile] = useState(null)
   const [sharedFilePending, setSharedFilePending] = useState(() => searchParams.get('shared') === '1')
   const [captureReceipt, setCaptureReceipt] = useState(null)
-  // A Consider-shelf suggestion on the wall opens quick-add prefilled.
-  const [addInitial, setAddInitial] = useState(null)
+  // A Consider-shelf suggestion on the wall opens quick-add prefilled, and so
+  // does ?add=1&handle=…&name=…&tags=… (Scout's digest links, #310).
+  const [addInitial, setAddInitial] = useState(() => (searchParams.get('add') === '1' ? parseAddLink(searchParams) : null))
   function closeCapture() {
     setQuickAdding(false)
     setSharedFile(null)
@@ -186,6 +188,7 @@ export default function Gallery({ artists, setArtists, saved = [], setSaved = ()
       const next = new URLSearchParams(searchParams)
       next.delete('shared')
       next.delete('add')
+      for (const key of ['handle', 'name', 'tags']) next.delete(key)
       setSearchParams(next, { replace: true })
     }
   }

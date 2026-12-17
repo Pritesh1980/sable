@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import {
@@ -22,10 +22,11 @@ import {
   safeFetchText,
   verifySourcePage,
 } from './sources.js'
-import { renderHtmlDigest, renderMarkdownDigest } from './render.js'
+import { normalizeAppUrl, renderHtmlDigest, renderMarkdownDigest, sableAddUrl } from './render.js'
 import { sendViaResend } from './send.js'
 import { parseArgs, runScout } from './run.js'
 import { loadThumbnails } from './thumbnails.js'
+import { findLatestBackup, loadScoutEnv } from './config.js'
 
 const publicLookup = async () => [{ address: '93.184.216.34', family: 4 }]
 
@@ -262,7 +263,7 @@ describe('Scout thumbnails in previews and delivery', () => {
     assert.equal((mixed.html.match(/src="data:image\/png;base64,/g) || []).length, 1)
     assert.match(mixed.html, /href="https:\/\/example\.com\/portfolio\?a=1&amp;b=2"[^>]*>Ink &lt;Studio&gt; &amp; Co<\/a>/)
     for (const pick of [first, second, third]) assert.ok(mixed.html.includes(`href="${pick.instagramUrl}"`))
-    assert.equal((mixed.html.match(/\/gallery\?add=1"/g) || []).length, 3)
+    assert.equal((mixed.html.match(/\/gallery\?add=1&amp;handle=/g) || []).length, 3)
     const summary = log.mock.calls.at(-1).arguments[0]
     assert.match(summary, /"thumbnails": 1/)
     assert.equal(mixed.thumbnailWarnings.length, 1)
@@ -333,7 +334,7 @@ describe('Scout thumbnails in previews and delivery', () => {
       assert.ok(html.includes(`href="${pick.instagramUrl}"`))
       assert.ok(html.includes(`href="${pick.sourceUrl}"`))
     }
-    assert.equal((html.match(/\/gallery\?add=1"/g) || []).length, 2)
+    assert.equal((html.match(/\/gallery\?add=1&amp;handle=/g) || []).length, 2)
   })
 })
 
@@ -726,8 +727,21 @@ describe('merge, XSS escaping, Resend, and runScout orchestration', () => {
     assert.match(md, /&lt;script&gt;alert/)
     assert.match(md, /Botanical sleeve/)
     assert.match(md, /https:\/\/www\.instagram\.com\/shared_pick\//)
-    assert.match(md, /\/gallery\?add=1/)
-    assert.equal(md.includes('&handle='), false)
+    assert.match(md, /\/gallery\?add=1&handle=shared_pick/)
+  })
+
+  it('links each pick to a prefilled Quick Add (#310)', () => {
+    const url = new URL(sableAddUrl('https://sable.example/app/', {
+      handle: 'ien_levin', name: 'Ien Levin', tags: ['dark-illustrative', 'blackwork'],
+    }))
+    assert.equal(url.origin + url.pathname, 'https://sable.example/app/gallery')
+    assert.equal(url.searchParams.get('add'), '1')
+    assert.equal(url.searchParams.get('handle'), 'ien_levin')
+    assert.equal(url.searchParams.get('name'), 'Ien Levin')
+    assert.equal(url.searchParams.get('tags'), 'dark-illustrative,blackwork')
+    // A name that is only the handle adds nothing; no pick keeps the bare link.
+    assert.equal(new URL(sableAddUrl('https://sable.example', { handle: 'x1', name: 'x1' })).searchParams.has('name'), false)
+    assert.equal(sableAddUrl('https://sable.example'), 'https://sable.example/gallery?add=1')
   })
 
   it('requires --app-url on --send and never writes history when Resend fails', async () => {
@@ -780,5 +794,176 @@ describe('merge, XSS escaping, Resend, and runScout orchestration', () => {
     assert.equal(out.id, 'email_123')
     assert.deepEqual(sentBody.to, ['collector@example.com'])
     assert.equal(normalizeHandle('@Test.User'), 'test.user')
+  })
+})
+
+describe('weekly run plumbing (#310)', () => {
+  it('finds the newest Sable backup in a folder', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-dl-'))
+    try {
+      assert.equal(findLatestBackup(dir), null)
+      writeFileSync(path.join(dir, 'tattoo-backup-2026-11-01.json'), '{}')
+      writeFileSync(path.join(dir, 'tattoo-backup-2026-12-10.json'), '{}')
+      writeFileSync(path.join(dir, 'tattoo-backup-2026-12-01.json'), '{}')
+      writeFileSync(path.join(dir, 'other-2027-01-01.json'), '{}')
+      const found = findLatestBackup(dir, { now: new Date('2026-12-16T09:00:00Z') })
+      assert.equal(path.basename(found.path), 'tattoo-backup-2026-12-10.json')
+      assert.equal(found.ageDays, 6)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('reads only known keys from the private env file; the real environment wins', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-env-'))
+    try {
+      const file = path.join(dir, 'env')
+      writeFileSync(file, [
+        '# Scout settings',
+        'GEMINI_API_KEY=from-file',
+        'export SCOUT_EMAIL_TO="me@example.com"',
+        "SCOUT_APP_URL='https://sable.example'",
+        'PATH=/evil',
+        'not a line',
+        '',
+      ].join('\n'))
+      const env = loadScoutEnv(file, { GEMINI_API_KEY: 'from-shell' })
+      assert.equal(env.GEMINI_API_KEY, 'from-shell')
+      assert.equal(env.SCOUT_EMAIL_TO, 'me@example.com')
+      assert.equal(env.SCOUT_APP_URL, 'https://sable.example')
+      assert.equal(env.PATH, undefined)
+      assert.deepEqual(loadScoutEnv(path.join(dir, 'missing'), { A: '1' }), { A: '1' })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('--backup latest resolves from SCOUT_BACKUP_DIR and says how old the backup is', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-latest-'))
+    try {
+      writeFileSync(path.join(dir, 'tattoo-backup-2026-10-01.json'), JSON.stringify({ version: 2, exportedAt: "2026-10-01T09:00:00Z", data: { artists: [{ handle: "zoia.ink", tags: ["fine-line"], rank: 1 }] } }))
+      const out = path.join(dir, 'out')
+      const result = await runScout(
+        ['--backup', 'latest', '--offline', '--out', out, '--history', path.join(dir, 'h.json')],
+        { SCOUT_BACKUP_DIR: dir },
+        { fetchImpl: async () => { throw new Error('no network') }, now: new Date('2026-12-16T09:00:00Z') },
+      )
+      assert.match(result.md, /backup is 76 days old/i)
+      await assert.rejects(
+        runScout(['--backup', 'latest', '--offline', '--out', out], { SCOUT_BACKUP_DIR: path.join(dir, 'none') }),
+        /no tattoo-backup-\*\.json/,
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('--deliver (#310)', () => {
+  it('writes a preview and names what is missing instead of failing', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-deliver-'))
+    try {
+      const result = await runScout(
+        ['--deliver', '--offline', '--out', path.join(dir, 'out'), '--history', path.join(dir, 'h.json')],
+        { RESEND_API_KEY: 're_x' },
+        { fetchImpl: async () => { throw new Error('no network') } },
+      )
+      assert.equal(result.sent, false)
+      assert.match(result.delivery, /preview only.*SCOUT_EMAIL_TO.*SCOUT_APP_URL/)
+      assert.equal(existsSync(path.join(dir, 'h.json')), false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('sends when Resend, recipient and app URL are all set', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-deliver-'))
+    const calls = []
+    try {
+      const result = await runScout(
+        ['--deliver', '--offline', '--out', path.join(dir, 'out'), '--history', path.join(dir, 'h.json')],
+        { RESEND_API_KEY: 're_x', SCOUT_EMAIL_TO: 'me@example.com', SCOUT_APP_URL: 'https://sable.example' },
+        { fetchImpl: async (url, init) => { calls.push({ url: String(url), body: JSON.parse(init.body) }); return new Response('{"id":"e1"}', { status: 200 }) } },
+      )
+      assert.equal(result.sent, true)
+      assert.equal(calls.length, 1)
+      assert.match(calls[0].body.html, /https:\/\/sable\.example\/gallery\?add=1&amp;handle=/)
+      assert.equal(existsSync(path.join(dir, 'h.json')), true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('review fixes (#310)', () => {
+  it('an empty value in the shell switches a key off', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-env-'))
+    try {
+      const file = path.join(dir, 'env')
+      writeFileSync(file, 'RESEND_API_KEY=re_file\nGEMINI_API_KEY=g_file\n')
+      const env = loadScoutEnv(file, { RESEND_API_KEY: '' })
+      assert.equal(env.RESEND_API_KEY, '')
+      assert.equal(env.GEMINI_API_KEY, 'g_file')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('finds Safari-style "name 2.json" copies and searches several folders', () => {
+    const a = mkdtempSync(path.join(tmpdir(), 'scout-a-'))
+    const b = mkdtempSync(path.join(tmpdir(), 'scout-b-'))
+    try {
+      writeFileSync(path.join(a, 'tattoo-backup-2026-12-10.json'), '{}')
+      writeFileSync(path.join(b, 'tattoo-backup-2026-12-10 2.json'), '{}')
+      const later = new Date(Date.now() + 60_000)
+      utimesSync(path.join(b, 'tattoo-backup-2026-12-10 2.json'), later, later)
+      const found = findLatestBackup([a, path.join(a, 'missing'), b], { now: new Date('2026-12-16T09:00:00Z') })
+      assert.equal(path.basename(found.path), 'tattoo-backup-2026-12-10 2.json')
+    } finally {
+      rmSync(a, { recursive: true, force: true })
+      rmSync(b, { recursive: true, force: true })
+    }
+  })
+
+  it('normalises the app URL: http(s) only, no /gallery, query or hash', () => {
+    assert.equal(normalizeAppUrl('https://sable.example/app/gallery?view=wall#x'), 'https://sable.example/app')
+    assert.equal(normalizeAppUrl('https://sable.example/'), 'https://sable.example')
+    assert.equal(normalizeAppUrl('sable.example'), '')
+    assert.equal(normalizeAppUrl('javascript:alert(1)'), '')
+    assert.equal(sableAddUrl('https://sable.example/gallery', { handle: 'a1' }), 'https://sable.example/gallery?add=1&handle=a1')
+  })
+
+  it('--deliver treats a bad app URL as missing; --send refuses it', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-url-'))
+    const env = { RESEND_API_KEY: 're_x', SCOUT_EMAIL_TO: 'me@example.com', SCOUT_APP_URL: 'sable.example' }
+    const noFetch = async () => { throw new Error('should not send') }
+    try {
+      const result = await runScout(['--deliver', '--offline', '--out', dir, '--history', path.join(dir, 'h.json')], env, { fetchImpl: noFetch })
+      assert.equal(result.sent, false)
+      assert.match(result.delivery, /SCOUT_APP_URL/)
+      await assert.rejects(runScout(['--send', '--offline', '--out', dir], env, { fetchImpl: noFetch }), /SCOUT_APP_URL/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('never emails a digest with no picks', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'scout-empty-'))
+    const history = path.join(dir, 'h.json')
+    const opts = { fetchImpl: async () => { throw new Error('should not send') } }
+    try {
+      for (let i = 0; i < 10; i += 1) {
+        const run = await runScout(['--offline', '--count', '20', '--out', dir, '--history', history], {}, opts)
+        if (!run.picksList.length) break
+        recordDismissals(history, run.picksList.map((p) => p.handle))
+      }
+      const env = { RESEND_API_KEY: 're_x', SCOUT_EMAIL_TO: 'me@example.com', SCOUT_APP_URL: 'https://sable.example' }
+      const result = await runScout(['--deliver', '--offline', '--out', dir, '--history', history], env, opts)
+      assert.equal(result.picks, 0)
+      assert.equal(result.sent, false)
+      assert.match(result.delivery, /no picks/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
