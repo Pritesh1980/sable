@@ -1,4 +1,5 @@
 import { chromium, expect } from '@playwright/test'
+import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { DEMO_CONCEPT, SECOND_CONCEPT, openDemo, openIdeaWithPhoto } from '../e2e/fixtures.js'
 
@@ -7,6 +8,8 @@ if (!['localhost', '127.0.0.1'].includes(new URL(baseURL).hostname)) {
   throw new Error('Guide capture requires an isolated local offline server')
 }
 const output = fileURLToPath(new URL('../public/guide/', import.meta.url))
+const only = new Set(process.env.GUIDE_ONLY?.split(',').map(name => name.trim()).filter(Boolean))
+const screenshots = new Map()
 const board = { id: 'guide-board', name: 'Botanical studies',
   description: 'Fern, moon and geometric reference studies',
   ideaIds: ['demo-idea-forest', 'demo-idea-eclipse'], cover: '',
@@ -27,7 +30,8 @@ async function capture(page, name) {
     return rect.width && rect.height && rect.top < innerHeight && rect.bottom > 0
       && (!img.complete || !img.naturalWidth)
   }).map((img) => img.src))).toEqual([])
-  await page.screenshot({ path: `${output}${name}.png`, fullPage: false })
+  if (only.size && !only.has(name)) return
+  screenshots.set(name, await page.screenshot({ fullPage: false }))
   console.log(`Captured ${name}`)
 }
 try {
@@ -46,13 +50,20 @@ try {
     await openDemo(page, '/gallery', { storage })
     if (!mobile) {
       await capture(page, 'wall')
-      await page.getByRole('figure', { name: 'Mora Vane' }).first().click()
+      await page.getByRole('button', { name: 'Open Mora Vane' }).first().click()
+      const viewer = page.getByRole('dialog', { name: /^Mora Vane — image / })
+      await expect(viewer).toBeVisible()
       await page.mouse.move(640, 450)
       await capture(page, 'wall-viewer')
       await page.keyboard.press('Escape')
-      await page.getByRole('button', { name: 'More' }).click()
+      await expect(viewer).toBeHidden()
+      const nav = page.getByRole('navigation', { name: 'Main' })
+      await nav.getByRole('button', { name: 'More', exact: true }).click()
+      const menu = page.getByRole('dialog', { name: 'More', exact: true })
+      await expect(menu).toBeVisible()
       await capture(page, 'nav-more')
       await page.keyboard.press('Escape')
+      await expect(menu).toBeHidden()
       await page.goto('/plan')
       await capture(page, 'plan-desktop')
       await page.getByRole('heading', { name: 'Your taste over time', exact: true }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
@@ -134,9 +145,18 @@ try {
       await page.goto('/gallery?mode=manage')
       await capture(page, 'manage-list')
       await page.getByText('Mora Vane', { exact: true }).first().click()
+      await page.getByRole('button', { name: 'Remove artist', exact: true })
+        .evaluate(el => el.scrollIntoView({ block: 'center' }))
       await capture(page, 'manage-artist-expanded')
     }
     expect(errors).toEqual([])
     await context.close()
   }
 } finally { await browser.close() }
+
+// Keep writes to Vite's public directory out of the running browser session.
+const missing = [...only].filter(name => !screenshots.has(name))
+if (missing.length) throw new Error(`Unknown GUIDE_ONLY names: ${missing.join(', ')}`)
+for (const [name, png] of screenshots) {
+  await writeFile(`${output}${name}.png`, png)
+}

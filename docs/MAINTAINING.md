@@ -73,6 +73,9 @@ with Reorder **off** — that is the view people arrive in.
    // See scripts/captureGuide.mjs for the current safe fixture and capture pattern.
    ```
 3. Run `node scripts/captureGuide.mjs` (or set `GUIDE_URL` for another local port).
+   To refresh individual images, use `GUIDE_ONLY=nav-more,manage-list node scripts/captureGuide.mjs`.
+   Use comma-separated names without `.png`. Both passes still run. The script writes the
+   selected images only after both passes succeed and all requested names match.
    It captures the public demo surfaces below. Then run the fictional refinement
    capture described later for the four remaining images.
    Keep the existing filenames:
