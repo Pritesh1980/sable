@@ -280,12 +280,12 @@ export default function ConventionLineup({
       <button
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="w-full min-h-11 flex items-center justify-between gap-2 text-left"
+        className="w-full min-h-11 flex flex-wrap items-center justify-between gap-x-2 text-left"
       >
         <span className="text-[0.625rem] font-mono text-cream-muted tracking-widest uppercase">
           Artist index
         </span>
-        <span className="text-[0.625rem] font-mono tracking-widest uppercase shrink-0">
+        <span className="text-[0.625rem] font-mono tracking-widest uppercase">
           {counts.total > 0 ? (
             <>
               <span className="text-cream-muted/70">{counts.total} artists</span>

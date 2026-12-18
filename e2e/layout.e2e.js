@@ -221,6 +221,20 @@ for (const width of WIDTHS) {
   })
 }
 
+// A wide artist count can spill into the card padding while the page still fits.
+test('Radar artist counts fit inside their toggle at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  await openDemo(page, '/conventions')
+  const card = page.locator('#convention-big-london')
+  await card.getByRole('button', { name: '2026', exact: true }).click()
+  const toggle = card.getByRole('button', { name: /artist index/i })
+  await expect(toggle).toContainText('466 artists')
+  await settle(page)
+  expect(await toggle.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await toggle.tap()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+})
+
 // #155: the route check above runs with every artist index closed. Opening
 // one made the convention cards' single implicit grid column size itself to
 // the widest row, so the page panned sideways and the Add buttons sat

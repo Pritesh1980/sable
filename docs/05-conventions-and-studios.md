@@ -123,8 +123,8 @@ phone, so the next account to sign in finds none.
 ### Artist index
 
 A big show publishes hundreds of artists as one long alphabetical list. **Artist index** on
-each convention card turns that list into something you can work from the sofa or the show
-floor.
+each convention card shows the line-up size and how many artists you’ve already saved.
+On narrow screens, the counts appear below the label. Tap the row to open the list.
 
 #### Top picks
 
