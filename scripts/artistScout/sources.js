@@ -19,6 +19,7 @@ const MAX_HTML_BYTES = 512 * 1024
 
 export const BRAND_HANDLE_BLOCKLIST = new Set([
   'noregretsuk',
+  'no.regrets.studios',
   'noregretsstudios',
   'noregretslondon',
   'noregretsbristol',
@@ -347,9 +348,15 @@ function studioGroupKeys(studios = []) {
 function buildLiveTargets(profile) {
   const targets = []
   const seenUrls = new Set()
+  // A chain's branches share one site and one artist list, so read it once:
+  // a page per branch would use up the whole crawl budget.
+  const seenStudioHosts = new Set()
 
   for (const studio of profile.matchedStudios || []) {
-    if (!studio.url || !studio.url.startsWith('https://') || seenUrls.has(studio.url)) continue
+    if (!studio.url || !studio.url.startsWith('https://')) continue
+    const host = new URL(studio.url).hostname
+    if (seenStudioHosts.has(host)) continue
+    seenStudioHosts.add(host)
     seenUrls.add(studio.url)
     targets.push({
       url: studio.url,

@@ -73,6 +73,14 @@ describe('DEFAULT_STUDIOS data integrity', () => {
     const ids = DEFAULT_STUDIOS.map((s) => s.id)
     expect(new Set(ids).size).toBe(ids.length)
   })
+
+  // noregretsuk.com lapsed in 2026; the studios moved to noregrets.tattoo.
+  it('links every No Regrets studio to its own page on the current site', () => {
+    const urls = DEFAULT_STUDIOS.filter((s) => s.id.startsWith('no-regrets-')).map((s) => s.url)
+    expect(urls).toHaveLength(6)
+    for (const url of urls) expect(url).toMatch(/^https:\/\/noregrets\.tattoo\/uk\/[a-z-]+\/$/)
+    expect(new Set(urls).size).toBe(urls.length)
+  })
 })
 
 describe('createArtist', () => {

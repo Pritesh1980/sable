@@ -44,15 +44,15 @@ export const DEFAULT_ARTISTS = [
 // Studios page so you can see which studios are realistically reachable.
 // `url` links to the studio / booking page where known.
 export const DEFAULT_STUDIOS = [
-  { id: 'no-regrets-london', name: 'No Regrets London', confirmed: true, notes: 'Hackney', city: 'London', distanceMiles: 55, url: 'https://www.noregretsuk.com/' },
-  { id: 'no-regrets-bristol', name: 'No Regrets Bristol', confirmed: true, notes: '', city: 'Bristol', distanceMiles: 80, url: 'https://www.noregretsuk.com/' },
-  { id: 'no-regrets-cardiff', name: 'No Regrets Cardiff', confirmed: true, notes: '', city: 'Cardiff', distanceMiles: 110, url: 'https://www.noregretsuk.com/' },
-  { id: 'no-regrets-cheltenham', name: 'No Regrets Cheltenham', confirmed: true, notes: '', city: 'Cheltenham', distanceMiles: 55, url: 'https://www.noregretsuk.com/' },
-  { id: 'no-regrets-worcester', name: 'No Regrets Worcester', confirmed: true, notes: '', city: 'Worcester', distanceMiles: 65, url: 'https://www.noregretsuk.com/' },
+  { id: 'no-regrets-london', name: 'No Regrets London', confirmed: true, notes: 'Hackney', city: 'London', distanceMiles: 55, url: 'https://noregrets.tattoo/uk/london/' },
+  { id: 'no-regrets-bristol', name: 'No Regrets Bristol', confirmed: true, notes: '', city: 'Bristol', distanceMiles: 80, url: 'https://noregrets.tattoo/uk/bristol/' },
+  { id: 'no-regrets-cardiff', name: 'No Regrets Cardiff', confirmed: true, notes: '', city: 'Cardiff', distanceMiles: 110, url: 'https://noregrets.tattoo/uk/cardiff-tattoo-studio/' },
+  { id: 'no-regrets-cheltenham', name: 'No Regrets Cheltenham', confirmed: true, notes: '', city: 'Cheltenham', distanceMiles: 55, url: 'https://noregrets.tattoo/uk/cheltenham/' },
+  { id: 'no-regrets-worcester', name: 'No Regrets Worcester', confirmed: true, notes: '', city: 'Worcester', distanceMiles: 65, url: 'https://noregrets.tattoo/uk/worcester-tattoo-studio/' },
   { id: 'london-glitch', name: 'London Glitch', confirmed: true, notes: '', city: 'London', distanceMiles: 55, url: '' },
   { id: 'straight-line', name: 'Straight Line', confirmed: false, notes: 'To be confirmed', city: '', distanceMiles: null, url: '' },
   { id: 'fatfugu', name: 'Fatfugu', confirmed: false, notes: 'To be confirmed', city: '', distanceMiles: null, url: '' },
-  { id: 'no-regrets-birmingham', name: 'No Regrets Birmingham', confirmed: true, notes: '', city: 'Birmingham', distanceMiles: 50, url: 'https://www.noregretsuk.com/' },
+  { id: 'no-regrets-birmingham', name: 'No Regrets Birmingham', confirmed: true, notes: '', city: 'Birmingham', distanceMiles: 50, url: 'https://noregrets.tattoo/uk/birmingham-tattoo/' },
 ]
 
 export const PLACEMENTS = [
