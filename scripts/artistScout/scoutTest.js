@@ -449,13 +449,13 @@ describe('SSRF protection & URL safety', () => {
 describe('studio/convention rosters & subpage crawl budget', () => {
   it('extracts Instagram artist links from studio HTML without fabricating guessed styles', () => {
     const html = `
-      <a href="https://www.instagram.com/noregretsuk/">Instagram</a>
+      <a href="https://www.instagram.com/no.regrets.studios/">Instagram</a>
       <a href="https://instagram.com/guest.artist_1/">Clara Grech</a>
       <a href="https://www.instagram.com/p/ABC123/">Post link</a>
       <p>Also find https://instagram.com/plain.mention_2 here.</p>
     `
     const found = extractInstagramHandlesFromHtml(html, {
-      sourceUrl: 'https://www.noregretsuk.com/artists',
+      sourceUrl: 'https://noregrets.tattoo/uk/artists/',
       sourceLabel: 'No Regrets roster',
       studioName: 'No Regrets London',
     })
@@ -463,6 +463,22 @@ describe('studio/convention rosters & subpage crawl budget', () => {
     assert.equal(found[0].name, 'Clara Grech')
     assert.deepEqual(found[0].tags, [])
     assert.equal(found[1].name, 'plain.mention_2')
+  })
+
+  it('reads one page per studio website, leaving budget for conventions', async () => {
+    const profile = buildTasteProfile({
+      artists: ['london', 'cheltenham', 'worcester', 'birmingham'].map((city, i) => ({
+        id: city, handle: `artist_${city}`, rank: i + 1, tags: ['realism'], studio: `no-regrets-${city}`,
+      })),
+      ideas: [],
+    })
+    const { diagnostics } = await fetchRosterCandidates(profile, {
+      fetchImpl: async () => ({ status: 200, ok: true, text: async () => '' }),
+      lookupImpl: publicLookup,
+    })
+    const onStudioSite = diagnostics.checkedUrls.filter((u) => new URL(u).hostname === 'noregrets.tattoo')
+    assert.equal(onStudioSite.length, 1)
+    assert.ok(diagnostics.checkedUrls.length > 1)
   })
 
   it('prioritizes discovered /artists subpages within default maxWebPages = 6 and drops guessed tags', async () => {
@@ -476,14 +492,14 @@ describe('studio/convention rosters & subpage crawl budget', () => {
     })
 
     const fetchMock = async (url) => {
-      if (url === 'https://www.noregretsuk.com/') {
+      if (url === 'https://noregrets.tattoo/uk/worcester-tattoo-studio/') {
         return {
           status: 200,
           ok: true,
-          text: async () => '<nav><a href="/artists">Our Artists</a></nav>',
+          text: async () => '<nav><a href="/uk/artists/">Our Artists</a></nav>',
         }
       }
-      if (url === 'https://www.noregretsuk.com/artists') {
+      if (url === 'https://noregrets.tattoo/uk/artists/') {
         return {
           status: 200,
           ok: true,
@@ -499,7 +515,7 @@ describe('studio/convention rosters & subpage crawl budget', () => {
       allowWeb: true,
     })
 
-    assert.ok(diagnostics.checkedUrls.some((u) => u === 'https://www.noregretsuk.com/artists'))
+    assert.ok(diagnostics.checkedUrls.some((u) => u === 'https://noregrets.tattoo/uk/artists/'))
     const resident = candidates.find((c) => c.handle === 'subpage_resident')
     assert.ok(resident)
     assert.deepEqual(resident.tags, [])
