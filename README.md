@@ -28,7 +28,7 @@ Not built yet — the direction the on-device taste model is aimed at:
 
 The full reasoning is in [docs/ai-vision.md](docs/ai-vision.md).
 
-Sable is a local-first Progressive Web App, built for one obsessive collector's own planning — which is why it has opinions rather than settings. A live, backend-free demo runs on GitHub Pages; a real accounts + sync deployment (S3 + CloudFront) is left for later.
+Sable is a local-first Progressive Web App, built for one obsessive collector's own planning — which is why it has opinions rather than settings. A live, backend-free demo runs on GitHub Pages; a real accounts + sync deployment is left for later.
 
 ## Try the demo
 
@@ -177,7 +177,8 @@ The app includes `public/manifest.json`, app icons in `public/icons/`, and a ser
 
 GitHub Pages publishes the backend-free demo under `/sable/`; the base-aware router,
 assets, and service worker keep deep links and offline caching valid on that sub-path.
-A real accounts-and-sync deployment on S3 + CloudFront remains planned.
+A real accounts-and-sync deployment isn't live yet: the hosts are compared in
+[Deployment options](docs/DEPLOYMENT-OPTIONS.md).
 
 ## Development Notes
 
