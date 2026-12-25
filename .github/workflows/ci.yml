@@ -17,16 +17,9 @@ jobs:
   test-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      # Empty on forks, Dependabot PRs and until the secret is added, which
-      # skips the SonarQube Cloud step below rather than failing it.
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-        with:
-          # SonarQube Cloud's new-code detection and blame need full history.
-          fetch-depth: 0
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -59,12 +52,45 @@ jobs:
         run: npm run test:coverage
       - name: Build production app
         run: npm run build
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          retention-days: 1
+          if-no-files-found: error
+
+  sonar:
+    needs: test-and-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Empty on forks, Dependabot PRs and until the secret is added, which
+      # skips the SonarQube Cloud step below rather than failing it.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          # SonarQube Cloud's new-code detection and blame need full history.
+          fetch-depth: 0
+      - name: Download coverage report
+        uses: actions/download-artifact@v8
+        with:
+          name: coverage-lcov
+          path: coverage
+      - name: Cache SonarQube Cloud scanner
+        uses: actions/cache@v6
+        with:
+          path: ~/.sonar/cache
+          key: sonar-${{ runner.os }}-${{ hashFiles('sonar-project.properties') }}
+          restore-keys: sonar-${{ runner.os }}-
       # Code quality, duplication and coverage (sonar-project.properties).
       # CI-based analysis: turn OFF Automatic Analysis in SonarQube Cloud
       # (Administration → Analysis Method) or this step errors out.
       - name: SonarQube Cloud scan
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v8.2.2
+        uses: SonarSource/sonarqube-scan-action@ba9859eae8dd6bd29e412f25ddbbef3d032000f4 # v8.2.2
 
   # Browser tests (e2e/, Playwright): real layout, touch gestures, stacking,
   # canvas, WebGL, a fake camera and downloads, on an emulated iPhone plus a
@@ -73,6 +99,10 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -83,17 +113,30 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       - name: Install Chromium for Playwright
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
+      - name: Install Chromium OS dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - name: Run browser tests
-        run: npm run test:e2e
+        run: npx playwright test --shard=${{ matrix.shard }}/2
       # Traces, screenshots and the HTML report — enough to debug a failure
       # without reproducing it locally.
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-shard-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
@@ -109,7 +152,21 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium for Playwright
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium OS dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       # Test-only auth alias, fictional owner, intercepted relay. No secrets.
       - run: npm run test:e2e:refinement
       - uses: actions/upload-artifact@v7

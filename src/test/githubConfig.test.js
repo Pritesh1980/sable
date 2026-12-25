@@ -162,6 +162,11 @@ describe('GitHub repository configuration', () => {
     // Skipped (not failed) on forks, Dependabot and before setup: no secret.
     expect(workflow).toContain("if: env.SONAR_TOKEN != ''")
     // Sonar's new-code and blame data need full history, not a shallow clone.
+    expect(workflow).toContain('sonar:')
+    expect(workflow).toContain('needs: test-and-build')
+    expect(workflow).toContain('name: coverage-lcov')
+    expect(workflow).toContain('path: ~/.sonar/cache')
+    expect(workflow).toMatch(/SonarSource\/sonarqube-scan-action@[0-9a-f]{40}/)
     expect(workflow).toContain('fetch-depth: 0')
     expect(sonar).toContain('sonar.organization=pritesh1980')
     expect(sonar).toContain('sonar.projectKey=Pritesh1980_sable')
@@ -170,6 +175,26 @@ describe('GitHub repository configuration', () => {
     expect(sonar).toContain('src/data/lineups/**')
     // Help's prose arrays look duplicated to CPD; issues are still analysed there.
     expect(sonar).toMatch(/^sonar\.cpd\.exclusions=src\/data\/helpTopics\.js$/m)
+  })
+
+  it('shards browser tests, caches Playwright Chromium, and splits pure-Node Vitest tests', () => {
+    const ci = readRepoFile('.github/workflows/ci.yml')
+    const smoke = readRepoFile('.github/workflows/live-smoke.yml')
+    const viteConfig = readRepoFile('vite.config.js')
+
+    expect(ci).toContain('--shard=${{ matrix.shard }}/2')
+    expect(ci).toContain('playwright-report-shard-${{ matrix.shard }}')
+    for (const wf of [ci, smoke]) {
+      expect(wf).toContain('path: ~/.cache/ms-playwright')
+      expect(wf).toContain('actions/cache@')
+      expect(wf).toContain('key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}')
+    }
+    expect(viteConfig).toContain("environment: 'node'")
+    expect(viteConfig).toContain("setupFiles: ['./src/test/setupNode.js']")
+    expect(viteConfig).toContain("include: ['src/**/*.{test,spec}.js']")
+    expect(viteConfig).toContain("environment: 'jsdom'")
+    expect(viteConfig).toContain("setupFiles: ['./src/test/setup.js']")
+    expect(viteConfig).toContain("include: ['src/**/*.{test,spec}.jsx']")
   })
   it('takes the Node version from .nvmrc everywhere', () => {
     const want = readRepoFile('.nvmrc').trim()
