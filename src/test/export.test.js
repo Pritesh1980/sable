@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { buildBoardBrief, buildIdeaBrief, createBackup, parseBackup, replaceLibraryQuestion, requestBackupDownload } from '../data/export'
 
