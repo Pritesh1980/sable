@@ -81,6 +81,28 @@ email uses Supabase's default template. The adapter's optional `requestPasswordR
 `ProtectedRoute` show `SetNewPassword` before the app mounts. The local adapter
 implements neither, so the UI hides the link.
 
+**Opening with an expired login (Supabase auth, #321).** An access token lasts an hour.
+After that the SDK reports "no session" until it has refreshed it, and it reports exactly
+the same when a login has been rejected. Taken as a sign-out, that once cleared the device
+whenever Sable was opened offline. Three rules keep the two apart:
+
+- **The login stored on the device opens the app**, at once and without the network
+  (`src/backend/supabase/storedLogin.js`). The SDK deletes it only when Supabase rejects it
+  or the owner signs out, so a "no session" while it's still there is ignored.
+- **Only Supabase saying the login is over ends it.** `src/backend/supabase/ownerFetch.js`
+  lists the error codes that mean that and reports everything else to the SDK as an outage it
+  should retry: 540 (free project paused), 402 (over its limits), a gateway's 401, web pages
+  from something in between. So a login revoked elsewhere still opens the library offline; the
+  device is cleared once it can ask.
+- **No request leaves without the owner's login.** The SDK would send the public key
+  instead, which row-level security answers with "no rows" and a 200, so a delete would look
+  done and then come back. `ownerFetch.js` refuses, and sync keeps the change.
+
+A login rejected while the app is still starting is caught by `OwnerBoundary`, or the stores'
+refusal to run for an owner who has gone would leave a blank page.
+`src/test/offlineLogin.test.jsx` runs the real SDK against a fake network, so an upgrade that
+changes when it gives up on a login fails there.
+
 The integration with the current collection engine was checked on 21 October 2026.
 `useStorage` exposes its checked concept writer as a third return value. The engine
 owns lifecycle and write serialization; `src/sync/privateConceptPersistence.js`
@@ -1149,7 +1171,8 @@ unconfirmed edit. Singleton generations protect the attendance map similarly. Ta
 can still hold different in-memory collections; these guards do not provide a shared
 live view or conflict-free merging.
 
-**Identity changes purge caches and remount the shell.** `AuthProvider` tracks the last
+**Identity changes purge caches and remount the shell.** Not being able to refresh or look up
+a login isn't one (#321). `AuthProvider` tracks the last
 user across reloads and purges before publishing a different identity, including
 passive transitions. `App.jsx` keys `AppShell` by the user's id (#111), so a direct
 signed-in A-to-B transition also remounts every in-memory state owner: B's collection

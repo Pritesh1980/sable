@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+import { createOwnerFetch } from './ownerFetch'
+import { loginStorageKey } from './storedLogin'
 
 // The ONLY module that constructs the Supabase client. Lazily created so the SDK
 // is never instantiated unless the supabase backend is actually selected, and so
@@ -15,7 +17,8 @@ export function getSupabaseClient() {
     )
   }
   client = createClient(url, anonKey, {
-    auth: { persistSession: true, autoRefreshToken: true },
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: loginStorageKey(url) },
+    global: { fetch: createOwnerFetch(anonKey) },
   })
   return client
 }

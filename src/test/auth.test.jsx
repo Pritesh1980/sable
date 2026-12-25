@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { AuthProvider } from '../context/AuthContext'
@@ -48,6 +48,60 @@ describe('private owner gate', () => {
     await screen.findByText('Access denied')
     expect(mounted).not.toHaveBeenCalled()
     expect(screen.queryByText('private data')).not.toBeInTheDocument()
+  })
+
+  // The app opens from the stored login, so Supabase can reject that login while
+  // the app is still starting (#321). Its stores refuse to run for an owner who
+  // has gone, by throwing, and an uncaught throw leaves React with a blank page.
+  function leaveWhileStarting(emit) {
+    return function Data() {
+      const [snapshot] = useState(() => backend.ownerScope.capture())
+      useLayoutEffect(() => { emit(null) }, [])
+      useEffect(() => { backend.ownerScope.assertCurrent(snapshot) }, [snapshot])
+      return <div>private data</div>
+    }
+  }
+
+  it('shows the login page when the login is rejected while the app is starting', async () => {
+    const emit = controlAuth(account('owner'))
+    const Data = leaveWhileStarting(emit)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<AuthProvider><ProtectedRoute><Data /></ProtectedRoute></AuthProvider>)
+    await screen.findByRole('button', { name: 'Sign in' })
+    expect(screen.queryByText('private data')).not.toBeInTheDocument()
+  })
+
+  // Another tab signs out and straight back in: both events reach this one before
+  // it renders. The stores belong to the earlier sign-in and refuse to restart.
+  it('opens again when the same owner is back before the page has caught up', async () => {
+    const emit = controlAuth(account('owner'))
+    function Data() {
+      const { user } = useAuth()
+      const [snapshot] = useState(() => backend.ownerScope.capture())
+      useEffect(() => { backend.ownerScope.assertCurrent(snapshot) }, [snapshot, user])
+      return <div>private data</div>
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<AuthProvider><ProtectedRoute><Data /></ProtectedRoute></AuthProvider>)
+    await screen.findByText('private data')
+    await act(async () => {
+      emit(null)
+      emit(account('owner'))
+      for (let i = 0; i < 20; i += 1) await Promise.resolve()
+    })
+    expect(screen.getByText('private data')).toBeInTheDocument()
+  })
+
+  it('does not hide any other error', async () => {
+    controlAuth(account('owner'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const uncaught = vi.fn((event) => event.preventDefault())
+    window.addEventListener('error', uncaught)
+    function Broken() { useEffect(() => { throw new Error('a real bug') }, []); return <div>private data</div> }
+    render(<AuthProvider><ProtectedRoute><Broken /></ProtectedRoute></AuthProvider>)
+    await waitFor(() => expect(uncaught).toHaveBeenCalled())
+    window.removeEventListener('error', uncaught)
+    expect(uncaught.mock.calls[0][0].error.message).toBe('a real bug')
   })
 
   it('fails closed when the configured owner is missing', async () => {
@@ -154,6 +208,25 @@ describe('serialized identity transitions', () => {
     await screen.findByRole('button', { name: 'Sign in' })
     expect(screen.queryByText(/data:/)).not.toBeInTheDocument()
     expect(console.error).toHaveBeenCalledWith('[tattoo] getSession failed')
+  })
+
+  // #321: failing to look the login up is not a sign-out. Whoever signs in next
+  // settles it.
+  it.each([
+    ['a', '[{"id":"unsynced"}]'],
+    ['b', null],
+  ])('keeps the device\'s data when the lookup fails, until %s signs in', async (id, kept) => {
+    const emit = controlAuth()
+    backend.auth.getSession.mockRejectedValue(new Error('no storage'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    localStorage.setItem('tattoo_last_user_id', 'a')
+    localStorage.setItem('tattoo_ideas', '[{"id":"unsynced"}]')
+    mountData()
+    await screen.findByRole('button', { name: 'Sign in' })
+    expect(localStorage.getItem('tattoo_ideas')).toBe('[{"id":"unsynced"}]')
+    await act(async () => { emit(account(id)) })
+    await waitFor(() => expect(localStorage.getItem('tattoo_last_user_id')).toBe(id))
+    expect(localStorage.getItem('tattoo_ideas')).toBe(kept)
   })
 
   it('serializes A→B→C purges and never publishes B after C arrives', async () => {

@@ -94,6 +94,14 @@ describe('Settings page', () => {
     } finally { backend.kind = original }
   })
 
+  // #321: offline, the library stays open, so the button has to say why it did nothing.
+  it('says so when signing out does not go through', async () => {
+    const signOut = async () => { throw new Error('Failed to fetch') }
+    renderSettings({}, { user: { id: 'A', email: 'a@example.test' }, signOut })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't sign out/i)
+  })
+
   it('toggles the experimental Sable Copilot flag on and off per device (#189)', () => {
     localStorage.clear()
     renderSettings()
