@@ -47,5 +47,7 @@ export default function ProtectedRoute({ children }) {
   // before the app (and its data hooks) mounts.
   if (recovering) return <SetNewPassword />
 
-  return <OwnerBoundary key={user.id}>{children}</OwnerBoundary>
+  // The epoch too: stores from an earlier sign-in refuse to run, even for the
+  // same owner, so that owner coming straight back needs fresh ones.
+  return <OwnerBoundary key={`${user.id} ${backend.ownerScope.epoch}`}>{children}</OwnerBoundary>
 }

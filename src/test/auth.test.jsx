@@ -71,6 +71,20 @@ describe('private owner gate', () => {
     expect(screen.queryByText('private data')).not.toBeInTheDocument()
   })
 
+  it('opens again when the same owner is back before the page has caught up', async () => {
+    const emit = controlAuth(account('owner'))
+    let leave = true
+    function Data() {
+      const [snapshot] = useState(() => backend.ownerScope.capture())
+      useLayoutEffect(() => { if (leave) { leave = false; emit(null); emit(account('owner')) } }, [])
+      useEffect(() => { backend.ownerScope.assertCurrent(snapshot) }, [snapshot])
+      return <div>private data</div>
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<AuthProvider><ProtectedRoute><Data /></ProtectedRoute></AuthProvider>)
+    await screen.findByText('private data')
+  })
+
   it('does not hide any other error', async () => {
     controlAuth(account('owner'))
     vi.spyOn(console, 'error').mockImplementation(() => {})

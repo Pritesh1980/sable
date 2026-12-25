@@ -88,7 +88,7 @@ export function createSupabaseAuth() {
         if (recovery) setPending(true)
         // "No session" while the login is still stored only means it couldn't be
         // refreshed yet. Passing it on would sign out and clear the device.
-        if (!session && storedUser()) return
+        if (!session && event !== 'SIGNED_OUT' && storedUser()) return
         cb(toSession(session), { recovery })
       })
       return () => data.subscription.unsubscribe()

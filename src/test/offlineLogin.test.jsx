@@ -101,6 +101,8 @@ describe('opening with an expired login', () => {
     ['the free project is paused', () => json(540, { message: 'Project paused' })],
     ['the project is over its limits', () => json(402, { message: 'Service restricted' })],
     ['there have been too many requests', () => json(429, { code: 'over_request_rate_limit', message: 'slow down' })],
+    ['the gateway turns the request away', () => json(401, { message: 'Invalid API key' })],
+    ['two refreshes collide', () => json(409, { code: 'conflict', message: 'try again' })],
     ['something in between answers with a web page', () => new Response('<h1>Blocked</h1>', { status: 403, headers: { 'Content-Type': 'text/html' } })],
   ])('stays open and keeps everything when %s', async (_, answer) => {
     refresh = answer
@@ -156,6 +158,20 @@ describe('other logins', () => {
     fireEvent.click(library())
     await waitFor(() => expect(loginPage()).toBeInTheDocument())
     expect(unsyncedWork()).toEqual(nothing)
+  })
+})
+
+describe('the network layer', () => {
+  it('leaves login and password-reset requests alone, behind a proxy path too', async () => {
+    const { createOwnerFetch } = await import('../backend/supabase/ownerFetch')
+    const send = vi.fn(async () => json(400, { code: 'invalid_credentials' }))
+    const ownerFetch = createOwnerFetch('public', send)
+    const asNobody = { headers: { Authorization: 'Bearer public' } }
+    for (const url of ['https://x.example/auth/v1/token?grant_type=password', 'https://x.example/supabase/auth/v1/recover']) {
+      expect((await ownerFetch(url, asNobody)).status).toBe(400)
+    }
+    await expect(ownerFetch('https://x.example/rest/v1/collections', asNobody)).rejects.toThrow('Not signed in')
+    expect(send).toHaveBeenCalledTimes(2)
   })
 })
 

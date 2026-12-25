@@ -89,9 +89,11 @@ whenever Sable was opened offline. Three rules keep the two apart:
 - **The login stored on the device opens the app**, at once and without the network
   (`src/backend/supabase/storedLogin.js`). The SDK deletes it only when Supabase rejects it
   or the owner signs out, so a "no session" while it's still there is ignored.
-- **Only Supabase turning the login down ends it.** `src/backend/supabase/ownerFetch.js`
-  reports everything else to the SDK as an outage it should retry. That includes 540 (free
-  project paused), 402 (over its limits), 429 and web pages from something in between.
+- **Only Supabase saying the login is over ends it.** `src/backend/supabase/ownerFetch.js`
+  lists the error codes that mean that and reports everything else to the SDK as an outage it
+  should retry: 540 (free project paused), 402 (over its limits), a gateway's 401, web pages
+  from something in between. So a login revoked elsewhere still opens the library offline; the
+  device is cleared once it can ask.
 - **No request leaves without the owner's login.** The SDK would send the public key
   instead, which row-level security answers with "no rows" and a 200, so a delete would look
   done and then come back. `ownerFetch.js` refuses, and sync keeps the change.
