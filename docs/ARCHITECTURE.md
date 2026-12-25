@@ -858,6 +858,9 @@ The manifest is produced from build output, not maintained by hand. That prevent
 new route chunk from being omitted simply because someone forgot to update a static
 asset list.
 
+Only the demo is deployed. Where the real, private app could be hosted is compared in
+[Deployment options](DEPLOYMENT-OPTIONS.md).
+
 ---
 
 ## 7. Convention ingestion and derived show planning

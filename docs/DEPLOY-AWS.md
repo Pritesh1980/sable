@@ -2,6 +2,12 @@
 
 **Contributor note, not part of the user guide.**
 
+> **Read [the comparison of hosting options](DEPLOYMENT-OPTIONS.md) before using this.** Since
+> December 2026 the recommendation is a different host. AWS still makes sense for keeping
+> everything in one existing account. Nothing here has been applied. If AWS is chosen, make the
+> [changes listed there](DEPLOYMENT-OPTIONS.md#staying-with-aws) first: as written, this stack
+> has no ceiling on what it can cost, and the script uploads files that shouldn't be public.
+
 This covers **hosting only** (#6): a private S3 bucket behind CloudFront, serving
 the built app. Accounts and sync are a separate concern handled by whatever
 `VITE_BACKEND` selects — this stack knows nothing about them.
@@ -15,25 +21,28 @@ also be the demo. The real app therefore needs a second origin.
 
 It also needs one for a more practical reason. The curated reference images under
 `public/images/artists/` are gitignored third-party work, so **CI has never seen
-them** — a Pages build 404s on all 30 of them. A local `vite build` copies them
+them** — a Pages build has none of the 412 photos. A local `vite build` copies them
 into `dist/` because they exist on the owner's Mac, which is why the deploy runs
 from there rather than from Actions.
 
 ## What it costs
 
-Nothing, in practice. There is deliberately **no hourly-billed resource** in the
-stack — no NAT gateway, no load balancer, no always-on compute — so an idle month
-is genuinely £0 and the only variables are storage and requests.
+A few pence a month at one person's traffic, but **with no ceiling**. There is
+deliberately no hourly-billed resource in the stack — no NAT gateway, no load balancer,
+no always-on compute — so an idle month is close to £0 and the only variables are
+storage, requests and traffic. Past the free allowance, traffic is billed without a limit.
 
 | | |
 |---|---|
-| S3 storage (~83MB build incl. images) | ~£0.002/month |
-| CloudFront | Free plan: 1M requests + 100GB/month |
-| Requests, invalidations | Well inside free allowances |
+| S3 storage (~100MB build incl. images) | ~£0.002/month |
+| CloudFront, pay-as-you-go (what `infra/main.tf` creates) | First 1TB + 10M requests a month free, then $0.085/GB in Europe |
+| S3 requests | A few pence at most, with no cap |
+| Invalidations | Inside the free allowance |
 
 `terraform apply -var 'alert_email=…'` also creates an AWS Budget that alerts on
-**forecast** as well as actual spend, so a warning arrives before a bill does.
-The £1 threshold is a smoke alarm, not a ceiling — it should never fire.
+**forecast** as well as actual spend. The $1 threshold is a smoke alarm, not a ceiling:
+AWS usually updates budgets 8 to 12 hours apart, and charges take time to show up as well,
+so a sudden bill can arrive before the warning does.
 
 ## Prerequisites
 
@@ -129,9 +138,10 @@ The distribution uses the default `*.cloudfront.net` certificate, so the URL is
 unguessable but **not private** — anyone given it can load the app, and anyone
 with it can fetch the reference images directly. That was a deliberate call: the
 images are unlisted rather than protected. If that ever stops being acceptable,
-the options are CloudFront signed URLs/cookies, or moving those 30 static paths
-into the backend's private blob storage, where the adapter already serves them as
-short-lived signed URLs.
+the options are CloudFront signed URLs/cookies, or moving those photos into the
+backend's private blob storage, where the adapter already serves them as short-lived
+signed URLs. The [comparison](DEPLOYMENT-OPTIONS.md#the-photos-are-the-only-private-part)
+covers what that would take.
 
 Adding a custom domain would need an ACM certificate in `us-east-1` — and would
 make the URL guessable, so revisit the above first.
