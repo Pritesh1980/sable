@@ -461,7 +461,8 @@ medium+ branches, on plans, and on high-cost decisions, run both in parallel, re
   `timeout 20 codex --version` — a hang (exit 124) means it never gets past the dynamic
   loader. Reinstalling does not help when the re-downloaded binary is byte-identical.
   Fall back to the CLI bundled with the desktop app, which is a different (newer) build:
-  `/Applications/ChatGPT.app/Contents/Resources/codex`. This has happened twice (cask
+  `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`
+  (moved there by Dec 2026). This has happened three times (cask
   0.146.0, Aug 2026; an interrupted 0.144.4 upgrade in July).
 - `agy --print "<prompt>"` — design/UX/strategy (replaces the defunct `gemini` CLI).
 
