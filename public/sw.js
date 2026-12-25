@@ -11,7 +11,10 @@
 // sub-path (GitHub Pages, /sable/) as well as from a root host.
 // v6 also precaches the bounded shipped demo artwork for offline browsing.
 // v7 bypasses private relay status and result responses even on same-origin hosts.
-const CACHE_NAME = 'tattoo-v7'
+// v8 saves the page only on install, checked and together with the files it
+// needs, so a sign-in or error page can't replace it (#320). Page logic mirrors
+// src/sw/appPage.js (src/test/swOffline.test.js runs this file).
+const CACHE_NAME = 'tattoo-v8'
 
 // The path this SW is served from is the deploy base: '/sw.js' → '/',
 // '/sable/sw.js' → '/sable/'. Deriving it here keeps this file correct at any
@@ -19,7 +22,9 @@ const CACHE_NAME = 'tattoo-v7'
 // manifest URLs with the same base.
 const BASE = self.location.pathname.replace(/sw\.js$/, '')
 const APP_SHELL = BASE + 'index.html'
-const PRECACHE = [BASE, APP_SHELL]
+
+// How long a page load waits for the host before the saved copy opens instead.
+const PAGE_WAIT_MS = 3000
 
 // Web Share Target: a share_target carrying files must POST, and a static host
 // can't answer a POST — so this worker answers it, parks the image here, and
@@ -38,17 +43,55 @@ const BUILD_MANIFEST = /* __PRECACHE_MANIFEST__ */ []
 // offline after the first load.
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com']
 
+const isWebPage = (res) => (res.headers.get('content-type') || '').includes('text/html')
+
+// Sable's own page, straight from the host. A host can answer with a sign-in or
+// error page instead, sometimes with a 200, and that must never be saved as the
+// app. Asked for as BASE, not index.html, which some hosts redirect.
+function fetchAppPage() {
+  return fetch(BASE, { cache: 'reload' }).then((res) =>
+    res.text().then((html) => {
+      const ours = !res.url || new URL(res.url).origin === self.location.origin
+      if (!res.ok || !ours || !html.includes('<div id="root">')) {
+        throw new Error('The host did not answer with the app')
+      }
+      return html
+    })
+  )
+}
+
+// The scripts and styles the page loads before it can show anything.
+function pageAssets(html) {
+  const urls = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1])
+  return [...new Set(urls)].filter((url) => url.startsWith(BASE + 'assets/'))
+}
+
 self.addEventListener('install', (event) => {
   // Activate as soon as installed so a new deploy isn't stuck behind old tabs.
   self.skipWaiting()
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      // The shell must cache (addAll rejects install if it fails); the build
-      // manifest is best-effort — one missing asset must not brick install.
-      cache
-        .addAll(PRECACHE)
-        .then(() => Promise.allSettled(BUILD_MANIFEST.map((url) => cache.add(url))))
-    )
+    Promise.all([caches.open(CACHE_NAME), fetchAppPage()]).then(([cache, html]) => {
+      const needed = pageAssets(html)
+      // Mid-deploy, a host can pair this worker with the previous page. Failing
+      // here keeps the old worker and its complete copy; the browser tries again.
+      if (!needed.every((url) => BUILD_MANIFEST.includes(url))) {
+        throw new Error('The page and this worker are from different builds')
+      }
+      const rest = BUILD_MANIFEST.filter((url) => !needed.includes(url))
+      // The page is saved last. If the connection drops partway, the copy from
+      // before stays whole. Only the files it needs to start are essential: one
+      // missing extra must not brick install.
+      return cache
+        .addAll(needed)
+        .then(() => Promise.allSettled(rest.map((url) => cache.add(url))))
+        .then(() =>
+          Promise.all(
+            [BASE, APP_SHELL].map((url) =>
+              cache.put(url, new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+            )
+          )
+        )
+    })
   )
 })
 
@@ -87,6 +130,26 @@ self.addEventListener('activate', (event) => {
       .then(() => self.clients.claim())
   )
 })
+
+// Offline, every SPA route opens this one page.
+const savedPage = () =>
+  caches
+    .match(APP_SHELL, { ignoreVary: true })
+    .then((saved) => saved || caches.match(BASE, { ignoreVary: true }))
+
+// Network-first, so a deploy is never masked. The saved copy opens when the host
+// can't be reached, is failing (5xx), or hasn't answered in time: a weak signal
+// can accept a connection and then say nothing for a minute. Any other answer is
+// shown, including a sign-in page, but none is saved here: only install does that.
+function openPage(request) {
+  const host = fetch(request)
+  // The saved copy may already be showing when a slow request finally fails.
+  host.catch(() => {})
+  const tooSlow = new Promise((resolve) => setTimeout(resolve, PAGE_WAIT_MS))
+  return Promise.race([host, tooSlow])
+    .catch(() => undefined)
+    .then((res) => (res && res.status < 500 ? res : savedPage().then((saved) => saved || res || host)))
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event
@@ -150,23 +213,7 @@ self.addEventListener('fetch', (event) => {
   const isNavigation = request.mode === 'navigate' || request.destination === 'document'
 
   if (isNavigation) {
-    // Network-first: always reflect the latest deploy; fall back to the cached
-    // shell only when offline.
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const clone = res.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(APP_SHELL, clone))
-          return res
-        })
-        // Offline: serve the one canonical shell network-first keeps current, so
-        // every SPA route falls back to the same up-to-date HTML.
-        .catch(() =>
-          caches
-            .match(APP_SHELL, { ignoreVary: true })
-            .then((cached) => cached || caches.match(BASE, { ignoreVary: true }))
-        )
-    )
+    event.respondWith(openPage(request))
     return
   }
 
@@ -183,7 +230,9 @@ self.addEventListener('fetch', (event) => {
     caches.match(request, { ignoreVary: true }).then((cached) => {
       const network = fetch(request)
         .then((res) => {
-          if (res.ok) {
+          // A host set up for deep links answers a missing file with the app's
+          // page and a 200. Saved, it would stand in for the photo for good.
+          if (res.ok && !isWebPage(res)) {
             const clone = res.clone()
             caches.open(CACHE_NAME).then((cache) => cache.put(request, clone))
           }

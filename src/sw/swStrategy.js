@@ -7,7 +7,8 @@
 //                     URLs — caching those could serve stale or another user's data).
 //   'network-first' — navigations / the HTML document: always fetch fresh so a
 //                     new deploy is reflected immediately, falling back to the
-//                     cached shell only when offline. This is what stops a stale
+//                     saved page when the host can't be reached, is failing or
+//                     is too slow (./appPage.js). This is what stops a stale
 //                     build (or a stale pre-auth bundle) from being served.
 //   'cache-first'   — same-origin static assets (hashed JS/CSS incl. the lazily
 //                     split three.js chunk, icons, bundled images) AND Google
