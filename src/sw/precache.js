@@ -19,12 +19,18 @@ const INCLUDE = [
   /^images\/demo\/.+\.webp$/, /^models\/arm-[\w-]+\.(glb|json)$/,
 ]
 
+// Optional ML runtime chunks (CLIP / ONNX): only loaded when the user opts
+// into style indexing online (which already fetches ~150 MB of model weights).
+// Leaving them out of the install-time precache saves ~540 kB+ on first visit
+// while runtime fetch caching in public/sw.js still caches them once used.
+const EXCLUDE = [/^assets\/transformers\.web-.*\.js$/, /^assets\/ort-wasm.*\.(js|mjs|wasm)$/]
+
 // `base` is the deploy path ('/' at a root host, '/sable/' on GitHub Pages) —
 // the same value Vite prepends to built asset URLs, so cached keys match what
 // the browser actually requests.
 export function selectPrecacheAssets(files, base = '/') {
   const urls = files
-    .filter((f) => INCLUDE.some((re) => re.test(f)))
+    .filter((f) => INCLUDE.some((re) => re.test(f)) && !EXCLUDE.some((re) => re.test(f)))
     .map((f) => `${base}${f}`)
   return [...new Set(urls)].sort(byCodeUnit)
 }

@@ -64,6 +64,8 @@ describe('GitHub repository configuration', () => {
     expect(workflow).toContain('timeout-minutes: 20')
     expect(workflow).toContain('name: Run tests')
     expect(workflow).toContain('name: Build production app')
+    expect(workflow).toContain('run: npm run audit:bundle')
+    expect(JSON.parse(readRepoFile('package.json')).scripts['audit:bundle']).toBe('node scripts/bundleAudit.js')
   })
   it('blocks PRs that add vulnerable dependencies', () => {
     const workflow = readRepoFile('.github/workflows/dependency-review.yml')

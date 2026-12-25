@@ -18,6 +18,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "audit:targets": "node scripts/auditTouchTargets.mjs",
+    "audit:bundle": "node scripts/bundleAudit.js",
     "agents:status": "node scripts/agentsStatus.js",
     "deploy:aws": "node scripts/deployAws.mjs",
     "scout": "node scripts/artistScout/run.js",
