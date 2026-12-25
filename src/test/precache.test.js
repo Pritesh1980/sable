@@ -42,8 +42,13 @@ describe('selectPrecacheAssets', () => {
     expect(urls).toContain('/images/demo/mora.blackfern/fern-v4-thumb.webp')
   })
 
-  it('excludes the shell, the SW itself, and heavy local-only content', () => {
-    const urls = selectPrecacheAssets(distFiles)
+  it('excludes the shell, the SW itself, heavy local-only content, and optional ML runtimes', () => {
+    const urls = selectPrecacheAssets([
+      ...distFiles,
+      'assets/transformers.web-BZrsRELz.js',
+      'assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm',
+      'assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.mjs',
+    ])
     // index.html is already precached as APP_SHELL and served network-first.
     expect(urls).not.toContain('/index.html')
     expect(urls).not.toContain('/sw.js')
@@ -52,6 +57,10 @@ describe('selectPrecacheAssets', () => {
     // screenshots are runtime-cached on demand, never precached.
     expect(urls).not.toContain('/images/artists/zoia.ink/01.jpg')
     expect(urls.some((u) => u.startsWith('/guide/'))).toBe(false)
+    // Optional CLIP/ONNX runtime chunks are cached lazily after opt-in use.
+    expect(urls.some((u) => u.includes('transformers.web'))).toBe(false)
+    expect(urls.some((u) => u.includes('ort-wasm'))).toBe(false)
+    expect(urls).toContain('/assets/three.module-UEBaNSRS.js')
   })
 
   // #195: View on arm in 3D lives in a lazy chunk (precached with the rest of
