@@ -7,12 +7,13 @@ import { runInNewContext } from 'node:vm'
 // Cache Storage, so tests can check what the worker does and not just what its
 // text says. `host(request)` answers every fetch: return a Response (or a
 // stand-in), throw for "can't be reached", or return a promise that never
-// settles for a stalled connection.
+// settles for a stalled connection. Pass one worker's `caches` to the next to
+// update it: successive releases share the browser's Cache Storage.
 
 const ORIGIN = 'https://sable.example'
 
 // Cache keys are absolute URLs, as in a browser; Vary is ignored throughout.
-function fakeCaches(fetchFrom) {
+function fakeCaches() {
   const stores = new Map()
   const keyOf = (request) => new URL(typeof request === 'string' ? request : request.url, ORIGIN).href
   const open = async (name) => {
@@ -23,17 +24,6 @@ function fakeCaches(fetchFrom) {
       put: async (request, response) => { entries.set(keyOf(request), response) },
       delete: async (request) => entries.delete(keyOf(request)),
       keys: async () => [...entries.keys()].map((url) => ({ url })),
-      add: async (request) => {
-        const response = await fetchFrom(request)
-        if (!response.ok) throw new TypeError('bad response')
-        entries.set(keyOf(request), response)
-      },
-      // All or nothing, like the real one.
-      addAll: async (requests) => {
-        const responses = await Promise.all(requests.map((request) => fetchFrom(request)))
-        if (responses.some((response) => !response.ok)) throw new TypeError('bad response')
-        requests.forEach((request, i) => entries.set(keyOf(request), responses[i]))
-      },
     }
     return cache
   }
@@ -51,7 +41,7 @@ function fakeCaches(fetchFrom) {
   }
 }
 
-export function loadServiceWorker({ base = '/', manifest = [], host }) {
+export function loadServiceWorker({ base = '/', manifest = [], host, caches = fakeCaches() }) {
   const source = readFileSync(join(process.cwd(), 'public/sw.js'), 'utf8')
     .replace('/* __PRECACHE_MANIFEST__ */ []', JSON.stringify(manifest))
   const handlers = {}
@@ -61,7 +51,6 @@ export function loadServiceWorker({ base = '/', manifest = [], host }) {
     requests.push(request)
     return host({ ...request, path: new URL(request.url).pathname })
   }
-  const caches = fakeCaches(fetchFrom)
   runInNewContext(source, {
     URL,
     Response,

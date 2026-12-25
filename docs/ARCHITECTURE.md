@@ -770,12 +770,13 @@ when a new worker takes control.
 
 **The saved page is written only on install, never while browsing** (#320). A host can answer
 a page load with a sign-in page, an error or a redirect, and saving whatever came back used
-to replace the offline app with it. Install fetches the page from the host, checks that it's
-Sable, saves the scripts and styles it needs, and saves the page last. If any of that fails,
-the old worker and its complete copy stay. A page load waits 3 seconds for the host, because a
-weak signal can accept a connection and then say nothing for a minute. HTML answered for a
-photo or script is never cached either: hosts set up for deep links send the app's page, with
-a 200, for a file they don't have. `e2e/offlineHost.e2e.js` checks this in a real browser
+to replace the offline app with it. Install fetches the page from the host, checks that it
+loads this build's own scripts, saves every route's scripts and styles, and only then the
+page; icons and demo pictures follow. If any of the code fails to arrive, the old worker and
+its complete copy stay, and the next attempt fetches only what's missing. A page load waits
+3 seconds for the whole answer, because a weak signal can accept a connection and then say
+nothing for a minute. HTML answered for a photo or script is never cached: hosts set up for
+deep links send the app's page, with a 200, for a file they don't have. `e2e/offlineHost.e2e.js` checks this in a real browser
 against a host that misbehaves on demand.
 
 The build is **base-aware**: the router `basename`, the worker, and the precache

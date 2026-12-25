@@ -5,12 +5,13 @@ import process from 'node:process'
 
 // Serves the built demo from dist/ (the suite's web server builds it) and can be
 // told to misbehave, to check what the service worker leaves behind (#320).
-// `host.fault` applies to page loads only, except 'down', which drops everything:
+// These `host.fault`s apply to every request:
 //   'down'     connection refused
-//   'signIn'   a sign-in page with a 200
-//   'redirect' a redirect to a sign-in page on another address
 //   'failing'  a 503 page
 //   'stalled'  accepts the connection and never answers
+// and these to page loads:
+//   'signIn'   a sign-in page with a 200
+//   'redirect' a redirect to a sign-in page on another address
 // `redirectsIndex` answers /index.html with a 307 to /, as some hosts do.
 
 const TYPES = {
@@ -31,10 +32,10 @@ export async function faultyHost({ redirectsIndex = false } = {}) {
     const { pathname } = new URL(req.url, 'http://localhost')
     const page = (status, body) => res.writeHead(status, { 'content-type': 'text/html' }).end(body)
     if (host.fault === 'down') return req.socket.destroy()
+    if (host.fault === 'failing') return page(503, '<h1>Service unavailable</h1>')
+    if (host.fault === 'stalled') return undefined
     if (req.headers['sec-fetch-mode'] === 'navigate') {
       if (host.fault === 'signIn') return page(200, SIGN_IN)
-      if (host.fault === 'failing') return page(503, '<h1>Service unavailable</h1>')
-      if (host.fault === 'stalled') return undefined
       if (host.fault === 'redirect') {
         return res.writeHead(302, { location: `http://127.0.0.1:${elsewhere.address().port}/` }).end()
       }

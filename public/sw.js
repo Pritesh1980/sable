@@ -63,7 +63,18 @@ function fetchAppPage() {
 // The scripts and styles the page loads before it can show anything.
 function pageAssets(html) {
   const urls = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1])
-  return [...new Set(urls)].filter((url) => url.startsWith(BASE + 'assets/'))
+  return [...new Set(urls)].filter(isCode)
+}
+
+const isCode = (url) => url.startsWith(BASE + 'assets/')
+
+// One of the build's files, checked. A host set up for deep links answers for a
+// file it doesn't have with the app's page and a 200.
+function fetchFile(url) {
+  return fetch(url).then((res) => {
+    if (!res.ok || isWebPage(res)) throw new Error('The host does not have ' + url)
+    return res
+  })
 }
 
 self.addEventListener('install', (event) => {
@@ -71,19 +82,22 @@ self.addEventListener('install', (event) => {
   self.skipWaiting()
   event.waitUntil(
     Promise.all([caches.open(CACHE_NAME), fetchAppPage()]).then(([cache, html]) => {
+      // The page has to load this build's own scripts. Mid-deploy, a host can pair
+      // this worker with the previous page. Failing here, or on any file below,
+      // keeps the old worker and its complete copy; the browser tries again.
       const needed = pageAssets(html)
-      // Mid-deploy, a host can pair this worker with the previous page. Failing
-      // here keeps the old worker and its complete copy; the browser tries again.
-      if (!needed.every((url) => BUILD_MANIFEST.includes(url))) {
+      if (!needed.length || !needed.every((url) => BUILD_MANIFEST.includes(url))) {
         throw new Error('The page and this worker are from different builds')
       }
-      const rest = BUILD_MANIFEST.filter((url) => !needed.includes(url))
-      // The page is saved last. If the connection drops partway, the copy from
-      // before stays whole. Only the files it needs to start are essential: one
-      // missing extra must not brick install.
-      return cache
-        .addAll(needed)
-        .then(() => Promise.allSettled(rest.map((url) => cache.add(url))))
+      const save = (url) => fetchFile(url).then((res) => cache.put(url, res))
+      // Every route's code has to arrive, or that route is blank offline. The
+      // names carry a hash of the contents, so a file saved by the last release,
+      // or by an update that was cut off, needn't be fetched again.
+      const code = BUILD_MANIFEST.filter(isCode).map((url) =>
+        cache.match(url, { ignoreVary: true }).then((saved) => saved || save(url))
+      )
+      return Promise.all(code)
+        // Only now the page, so it never points at code that isn't here.
         .then(() =>
           Promise.all(
             [BASE, APP_SHELL].map((url) =>
@@ -91,6 +105,9 @@ self.addEventListener('install', (event) => {
             )
           )
         )
+        // Icons, demo pictures and the 3D arm are most of the download. One
+        // missing must not brick install.
+        .then(() => Promise.allSettled(BUILD_MANIFEST.filter((url) => !isCode(url)).map(save)))
     })
   )
 })
@@ -138,13 +155,15 @@ const savedPage = () =>
     .then((saved) => saved || caches.match(BASE, { ignoreVary: true }))
 
 // Network-first, so a deploy is never masked. The saved copy opens when the host
-// can't be reached, is failing (5xx), or hasn't answered in time: a weak signal
-// can accept a connection and then say nothing for a minute. Any other answer is
-// shown, including a sign-in page, but none is saved here: only install does that.
+// can't be reached, is failing (5xx), or hasn't answered in full in time: a weak
+// signal can accept a connection, or deliver the first bytes, and then say nothing
+// for a minute. Any other answer is shown, including a sign-in page, but none is
+// saved here: only install does that.
 function openPage(request) {
-  const host = fetch(request)
-  // The saved copy may already be showing when a slow request finally fails.
-  host.catch(() => {})
+  const host = fetch(request).then((res) =>
+    // A redirect has no body the worker may read.
+    res.type === 'opaqueredirect' ? res : res.clone().arrayBuffer().then(() => res)
+  )
   const tooSlow = new Promise((resolve) => setTimeout(resolve, PAGE_WAIT_MS))
   return Promise.race([host, tooSlow])
     .catch(() => undefined)

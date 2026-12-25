@@ -15,8 +15,10 @@ const page = (build = 'one', base = '/') => `<!doctype html><html><head>
   <link rel="modulepreload" crossorigin href="${base}assets/lib-${build}.js">
   <link rel="stylesheet" crossorigin href="${base}assets/index-${build}.css">
 </head><body><div id="root"></div></body></html>`
-const files = (build = 'one', base = '/') => [`${base}assets/index-${build}.js`, `${base}assets/lib-${build}.js`,
-  `${base}assets/index-${build}.css`, `${base}assets/Gallery-${build}.js`, `${base}icons/icon.svg`]
+// Every script and style the build made, plus the extras it also precaches.
+const code = (build = 'one', base = '/') => [`${base}assets/index-${build}.js`, `${base}assets/lib-${build}.js`,
+  `${base}assets/index-${build}.css`, `${base}assets/Gallery-${build}.js`]
+const files = (build = 'one', base = '/') => [...code(build, base), `${base}icons/icon.svg`]
 
 const html = (body, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } })
 const file = (body = 'file') => new Response(body, { headers: { 'Content-Type': 'text/javascript' } })
@@ -25,15 +27,18 @@ const SIGN_IN = '<!doctype html><title>Sign in</title><form></form>'
 const redirectElsewhere = () => ({ type: 'opaqueredirect', status: 0, ok: false, redirected: false, clone() { return this } })
 
 // A host serving one build of the app, whose page load can be made to misbehave.
-function goodHost({ build = 'one', base = '/', onPage, missing = [] } = {}) {
+// `missing` files get a 404; `asPage` files get the app's page and a 200, which
+// is how a host set up for deep links answers for a file it doesn't have.
+function goodHost({ build = 'one', base = '/', onPage, missing = [], asPage = [] } = {}) {
   const host = {
     build,
     onPage,
     down: false,
     missing,
+    asPage,
     answer: (request) => {
       if (host.down) throw new TypeError('Failed to fetch')
-      if (files(host.build, base).includes(request.path)) {
+      if (files(host.build, base).includes(request.path) && !host.asPage.includes(request.path)) {
         return host.missing.includes(request.path) ? html('Not found', 404) : file(request.path)
       }
       if (request.mode === 'navigate' && host.onPage) return host.onPage(request)
@@ -92,6 +97,7 @@ describe('installing', () => {
 
   it.each([
     ['a sign-in page', () => html(SIGN_IN)],
+    ['another React app\'s page', () => html('<div id="root"></div><script src="/login.js"></script>')],
     ['an error page', () => html('Unavailable', 503)],
     ['a page from another address', () => Object.defineProperty(html(page()), 'url', { value: 'https://login.example/' })],
   ])('will not install from %s, and keeps the copy it had', async (_, answer) => {
@@ -103,16 +109,38 @@ describe('installing', () => {
     expect(await sw.saved('/')).toBe(before)
   })
 
-  // An update can be cut off halfway on a bad signal. The page must not change
-  // before the files it needs are here, or the next offline launch is blank.
-  it('changes the saved page only after the files it needs are saved', async () => {
+  // An update can be cut off halfway on a bad signal. Releases share one cache,
+  // so the copy from before has to survive in it, whole: the page and every
+  // route's code, or the next offline launch is blank.
+  it.each([
+    ['is missing', { missing: ['/assets/lib-two.js'] }],
+    ['is answered with the app\'s page', { asPage: ['/assets/lib-two.js'] }],
+    ['belongs to another route and is missing', { missing: ['/assets/Gallery-two.js'] }],
+  ])('keeps the old copy whole when a file in the update %s', async (_, fault) => {
     const { sw, host } = await installed()
-    host.build = 'two'
-    host.missing = ['/assets/lib-two.js']
-    const next = loadServiceWorker({ manifest: files('two'), host: (request) => host.answer(request) })
+    Object.assign(host, { build: 'two', ...fault })
+    const next = loadServiceWorker({ manifest: files('two'), host: (request) => host.answer(request), caches: sw.caches })
     await expect(next.install()).rejects.toThrow()
-    expect(await next.saved('/')).toBeUndefined()
-    expect(await sw.saved('/')).toBe(page('one'))
+    host.down = true
+    expect(await (await sw.openPage('/gallery')).text()).toBe(page('one'))
+    for (const path of code('one')) expect(await (await sw.getAsset(path, 'script')).text()).toBe(path)
+  })
+
+  it('finishes the update next time, fetching only what it still needs', async () => {
+    const { sw, host } = await installed()
+    Object.assign(host, { build: 'two', missing: ['/assets/Gallery-two.js'] })
+    const next = loadServiceWorker({ manifest: files('two'), host: (request) => host.answer(request), caches: sw.caches })
+    await expect(next.install()).rejects.toThrow()
+    host.missing = []
+    next.requests.length = 0
+    await next.install()
+    await next.activate()
+    const asked = next.requests.map((request) => new URL(request.url).pathname).filter((path) => path.startsWith('/assets/'))
+    expect(asked).toEqual(['/assets/Gallery-two.js'])
+    host.down = true
+    expect(await (await next.openPage('/gallery')).text()).toBe(page('two'))
+    for (const path of code('two')) expect(await (await next.getAsset(path, 'script')).text()).toBe(path)
+    expect(await next.saved('/assets/index-one.js')).toBeUndefined()
   })
 
   it('will not pair a page with files from a different build', async () => {
@@ -122,10 +150,25 @@ describe('installing', () => {
     expect(await sw.saved('/')).toBeUndefined()
   })
 
-  it('still installs when a file the first page does not need is missing', async () => {
-    const { sw, host } = await installed({ missing: ['/assets/Gallery-one.js', '/icons/icon.svg'] })
-    host.down = true
-    expect(await (await sw.openPage('/')).text()).toBe(page())
+  it('still installs without an extra, such as an icon or a demo picture', async () => {
+    for (const fault of [{ missing: ['/icons/icon.svg'] }, { asPage: ['/icons/icon.svg'] }]) {
+      const { sw, host } = await installed(fault)
+      host.down = true
+      expect(await (await sw.openPage('/')).text()).toBe(page())
+      expect(await sw.saved('/icons/icon.svg')).toBeUndefined()
+    }
+  })
+
+  // Extras are the bulk of the download. A phone put to sleep while they arrive
+  // should already have a working copy.
+  it('saves the page before the extras', async () => {
+    const host = goodHost()
+    const sw = loadServiceWorker({
+      manifest: files(),
+      host: (request) => (request.path.startsWith('/icons/') ? new Promise(() => {}) : host.answer(request)),
+    })
+    void sw.install()
+    await vi.waitFor(async () => expect(await sw.saved('/')).toBe(page()))
   })
 })
 
@@ -179,6 +222,18 @@ describe('opening a page', () => {
     await vi.advanceTimersByTimeAsync(1)
     await answer
     expect(opened).toHaveBeenCalledWith(page())
+  })
+
+  // The first bytes can get through a weak signal and the rest never arrive.
+  it('opens the saved copy when the answer starts and then stalls', async () => {
+    const { sw, host } = await installed()
+    vi.useFakeTimers()
+    host.onPage = () => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new TextEncoder().encode('<!doctype html>')) },
+    }), { headers: { 'Content-Type': 'text/html' } })
+    const answer = sw.openPage('/')
+    await vi.advanceTimersByTimeAsync(PAGE_WAIT_MS)
+    expect(await (await answer).text()).toBe(page())
   })
 
   it('keeps waiting for a slow host when there is no saved copy', async () => {
