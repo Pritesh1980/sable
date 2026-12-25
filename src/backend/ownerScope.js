@@ -16,5 +16,7 @@ export function createOwnerScope({ privateMode, getOwnerId }) {
       }
     },
     invalidate() { epoch += 1 },
+    // For keying what belongs to one sign-in: the same owner back again is a new one.
+    get epoch() { return epoch },
   }
 }

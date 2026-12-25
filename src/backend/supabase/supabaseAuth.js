@@ -1,4 +1,5 @@
 import { getSupabaseClient } from './client'
+import { storedUser } from './storedLogin'
 
 const toSession = (session) =>
   session ? { user: { id: session.user.id, email: session.user.email } } : null
@@ -42,7 +43,12 @@ export function createSupabaseAuth() {
       linkError = null
       return code
     },
+    // The login stored on this device opens the app at once, online or not. The
+    // SDK would refresh an expired token first, and offline it takes 25 seconds
+    // to give up. If the login turns out to be rejected, SIGNED_OUT follows.
     async getSession() {
+      const user = storedUser()
+      if (user) return { user }
       const { data, error } = await sb.auth.getSession()
       if (error) throw error
       return toSession(data.session)
@@ -80,6 +86,9 @@ export function createSupabaseAuth() {
       const { data } = sb.auth.onAuthStateChange((event, session) => {
         const recovery = event === 'PASSWORD_RECOVERY'
         if (recovery) setPending(true)
+        // "No session" while the login is still stored only means it couldn't be
+        // refreshed yet. Passing it on would sign out and clear the device.
+        if (!session && event !== 'SIGNED_OUT' && storedUser()) return
         cb(toSession(session), { recovery })
       })
       return () => data.subscription.unsubscribe()

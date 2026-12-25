@@ -1,9 +1,10 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { useAuth } from '../context/useAuth'
 import { backend } from '../backend'
 import Login from '../pages/Login'
 import SetNewPassword from '../pages/SetNewPassword'
 import { LogoMark } from './Logo'
+import OwnerBoundary from './OwnerBoundary'
 
 // Gate: spinner while the session is resolving, the Login screen when signed
 // out, the app when signed in.
@@ -46,5 +47,7 @@ export default function ProtectedRoute({ children }) {
   // before the app (and its data hooks) mounts.
   if (recovering) return <SetNewPassword />
 
-  return <Fragment key={user.id}>{children}</Fragment>
+  // The epoch too: stores from an earlier sign-in refuse to run, even for the
+  // same owner, so that owner coming straight back needs fresh ones.
+  return <OwnerBoundary key={`${user.id} ${backend.ownerScope.epoch}`}>{children}</OwnerBoundary>
 }

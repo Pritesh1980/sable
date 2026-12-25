@@ -56,7 +56,9 @@ export function AuthProvider({ children }) {
       // serially outside it; only the latest revision may publish an identity.
       transitionQueue.current = transitionQueue.current.then(async () => {
         if (!mounted || currentRevision !== revision) return
-        if (prevUserId !== nextUserId) {
+        // Not knowing who is signed in is no reason to clear the device. The next
+        // identity decides: the same owner keeps everything, anyone else doesn't.
+        if (prevUserId !== nextUserId && !meta?.unknown) {
           await purgeLocalUserData()
           prevUserId = nextUserId
         }
@@ -66,7 +68,7 @@ export function AuthProvider({ children }) {
         backend.setIdentity(allowed ? nextUserId : null)
         try {
           if (nextUserId) localStorage.setItem(LAST_USER_KEY, nextUserId)
-          else localStorage.removeItem(LAST_USER_KEY)
+          else if (!meta?.unknown) localStorage.removeItem(LAST_USER_KEY)
         } catch { console.error('[tattoo] failed to persist last user id') }
         setSession(nextSession)
         setLoading(false)
@@ -87,7 +89,7 @@ export function AuthProvider({ children }) {
       .catch(() => {
         if (!mounted || revision !== 0) return
         console.error('[tattoo] getSession failed')
-        applyIdentity(null)
+        applyIdentity(null, { unknown: true })
       })
     return () => {
       mounted = false

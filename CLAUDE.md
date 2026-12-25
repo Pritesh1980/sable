@@ -59,6 +59,10 @@ This is a personal app for one user (the owner). (A read-only share link for the
     `useImageSrc`). `artist.images` holds static paths, `{ key }` and `{ url, addedAt }`
     (#116); `onEdit` normalises via `normalizeArtistImages`. Put the staged **key** in
     state, never a display URL; test fixtures use `user/…` keys (`refKey` rejects others).
+  - **A login that can't be refreshed isn't a sign-out** (#321). The Supabase SDK says "no
+    session" for both, and treating it as one deleted the offline library, unsynced edits
+    included. The stored login decides (`src/backend/supabase/storedLogin.js`), and every
+    Supabase request goes through `ownerFetch.js`: don't build a client without it.
   - **Never persist only a resolved list**: a ref that can't be resolved offline is kept
     (#101), or a device that starts offline deletes its own photos from the server.
     `PhotoTile` renders ready / `loading` (empty `aria-busy` box, never the offline tile) /

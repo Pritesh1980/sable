@@ -81,6 +81,28 @@ email uses Supabase's default template. The adapter's optional `requestPasswordR
 `ProtectedRoute` show `SetNewPassword` before the app mounts. The local adapter
 implements neither, so the UI hides the link.
 
+**Opening with an expired login (Supabase auth, #321).** An access token lasts an hour.
+After that the SDK reports "no session" until it has refreshed it, and it reports exactly
+the same when a login has been rejected. Taken as a sign-out, that once cleared the device
+whenever Sable was opened offline. Three rules keep the two apart:
+
+- **The login stored on the device opens the app**, at once and without the network
+  (`src/backend/supabase/storedLogin.js`). The SDK deletes it only when Supabase rejects it
+  or the owner signs out, so a "no session" while it's still there is ignored.
+- **Only Supabase saying the login is over ends it.** `src/backend/supabase/ownerFetch.js`
+  lists the error codes that mean that and reports everything else to the SDK as an outage it
+  should retry: 540 (free project paused), 402 (over its limits), a gateway's 401, web pages
+  from something in between. So a login revoked elsewhere still opens the library offline; the
+  device is cleared once it can ask.
+- **No request leaves without the owner's login.** The SDK would send the public key
+  instead, which row-level security answers with "no rows" and a 200, so a delete would look
+  done and then come back. `ownerFetch.js` refuses, and sync keeps the change.
+
+A login rejected while the app is still starting is caught by `OwnerBoundary`, or the stores'
+refusal to run for an owner who has gone would leave a blank page.
+`src/test/offlineLogin.test.jsx` runs the real SDK against a fake network, so an upgrade that
+changes when it gives up on a login fails there.
+
 The integration with the current collection engine was checked on 21 October 2026.
 `useStorage` exposes its checked concept writer as a third return value. The engine
 owns lifecycle and write serialization; `src/sync/privateConceptPersistence.js`
@@ -730,8 +752,9 @@ the app does. Undo is a new local edit, not a rollback transaction in the backen
 The service worker is not bundled, so Vitest cannot import it — the classic gap where
 stale-cache bugs live. The pattern here splits the difference: decision logic lives in
 ordinary importable modules with unit tests (`src/sw/swStrategy.js`,
-`src/sw/precache.js`), and a **contract test reads the shipped `public/sw.js` as text**
-and asserts its invariants still hold.
+`src/sw/precache.js`, `src/sw/appPage.js`), and a **contract test reads the shipped
+`public/sw.js` as text** and asserts its invariants still hold. `src/test/swOffline.test.js`
+goes further and runs that file against a fake network (`src/test/swRuntime.js`).
 
 Registration (`src/sw/register.js`) happens only in built copies. Under `vite dev`
 the worker would serve source modules cache-first at URLs that never change, so an
@@ -748,9 +771,11 @@ flowchart TB
   ORIGIN -- no --> PASS
   ORIGIN -- yes --> Q1{"navigation or document?"}
   Q1 -- yes --> NF["network-first<br/>a deploy is never masked"]
+  NF -- "unreachable, 5xx<br/>or no answer in 3 s" --> SAVED["saved page<br/>written only on install"]
   Q1 -- no --> CF["cache-first<br/>with background refresh"]
   INTAKE --> OK([response])
   NF --> OK
+  SAVED --> OK
   CF --> OK
   PASS --> OK
 ```
@@ -764,6 +789,17 @@ or private-image route must add an explicit bypass or tighten the predicate befo
 ships. Activation preserves the separate share stash, removes obsolete asset buckets
 and sweeps hashed assets absent from the current manifest. The page reloads once
 when a new worker takes control.
+
+**The saved page is written only on install, never while browsing** (#320). A host can answer
+a page load with a sign-in page, an error or a redirect, and saving whatever came back used
+to replace the offline app with it. Install fetches the page from the host, checks that it
+loads this build's own scripts, saves every route's scripts and styles, and only then the
+page; icons and demo pictures follow. If any of the code fails to arrive, the old worker and
+its complete copy stay, and the next attempt fetches only what's missing. A page load waits
+3 seconds for the whole answer, because a weak signal can accept a connection and then say
+nothing for a minute. HTML answered for a photo or script is never cached: hosts set up for
+deep links send the app's page, with a 200, for a file they don't have. `e2e/offlineHost.e2e.js` checks this in a real browser
+against a host that misbehaves on demand.
 
 The build is **base-aware**: the router `basename`, the worker, and the precache
 manifest all derive their base path from `VITE_BASE`, so the same code serves from a
@@ -1138,7 +1174,8 @@ unconfirmed edit. Singleton generations protect the attendance map similarly. Ta
 can still hold different in-memory collections; these guards do not provide a shared
 live view or conflict-free merging.
 
-**Identity changes purge caches and remount the shell.** `AuthProvider` tracks the last
+**Identity changes purge caches and remount the shell.** Not being able to refresh or look up
+a login isn't one (#321). `AuthProvider` tracks the last
 user across reloads and purges before publishing a different identity, including
 passive transitions. `App.jsx` keys `AppShell` by the user's id (#111), so a direct
 signed-in A-to-B transition also remounts every in-memory state owner: B's collection
