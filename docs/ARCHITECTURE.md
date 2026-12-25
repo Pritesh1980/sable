@@ -730,8 +730,9 @@ the app does. Undo is a new local edit, not a rollback transaction in the backen
 The service worker is not bundled, so Vitest cannot import it — the classic gap where
 stale-cache bugs live. The pattern here splits the difference: decision logic lives in
 ordinary importable modules with unit tests (`src/sw/swStrategy.js`,
-`src/sw/precache.js`), and a **contract test reads the shipped `public/sw.js` as text**
-and asserts its invariants still hold.
+`src/sw/precache.js`, `src/sw/appPage.js`), and a **contract test reads the shipped
+`public/sw.js` as text** and asserts its invariants still hold. `src/test/swOffline.test.js`
+goes further and runs that file against a fake network (`src/test/swRuntime.js`).
 
 Registration (`src/sw/register.js`) happens only in built copies. Under `vite dev`
 the worker would serve source modules cache-first at URLs that never change, so an
@@ -748,9 +749,11 @@ flowchart TB
   ORIGIN -- no --> PASS
   ORIGIN -- yes --> Q1{"navigation or document?"}
   Q1 -- yes --> NF["network-first<br/>a deploy is never masked"]
+  NF -- "unreachable, 5xx<br/>or no answer in 3 s" --> SAVED["saved page<br/>written only on install"]
   Q1 -- no --> CF["cache-first<br/>with background refresh"]
   INTAKE --> OK([response])
   NF --> OK
+  SAVED --> OK
   CF --> OK
   PASS --> OK
 ```
@@ -764,6 +767,17 @@ or private-image route must add an explicit bypass or tighten the predicate befo
 ships. Activation preserves the separate share stash, removes obsolete asset buckets
 and sweeps hashed assets absent from the current manifest. The page reloads once
 when a new worker takes control.
+
+**The saved page is written only on install, never while browsing** (#320). A host can answer
+a page load with a sign-in page, an error or a redirect, and saving whatever came back used
+to replace the offline app with it. Install fetches the page from the host, checks that it
+loads this build's own scripts, saves every route's scripts and styles, and only then the
+page; icons and demo pictures follow. If any of the code fails to arrive, the old worker and
+its complete copy stay, and the next attempt fetches only what's missing. A page load waits
+3 seconds for the whole answer, because a weak signal can accept a connection and then say
+nothing for a minute. HTML answered for a photo or script is never cached: hosts set up for
+deep links send the app's page, with a 200, for a file they don't have. `e2e/offlineHost.e2e.js` checks this in a real browser
+against a host that misbehaves on demand.
 
 The build is **base-aware**: the router `basename`, the worker, and the precache
 manifest all derive their base path from `VITE_BASE`, so the same code serves from a
