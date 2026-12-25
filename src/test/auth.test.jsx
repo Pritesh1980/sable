@@ -71,18 +71,25 @@ describe('private owner gate', () => {
     expect(screen.queryByText('private data')).not.toBeInTheDocument()
   })
 
+  // Another tab signs out and straight back in: both events reach this one before
+  // it renders. The stores belong to the earlier sign-in and refuse to restart.
   it('opens again when the same owner is back before the page has caught up', async () => {
     const emit = controlAuth(account('owner'))
-    let leave = true
     function Data() {
+      const { user } = useAuth()
       const [snapshot] = useState(() => backend.ownerScope.capture())
-      useLayoutEffect(() => { if (leave) { leave = false; emit(null); emit(account('owner')) } }, [])
-      useEffect(() => { backend.ownerScope.assertCurrent(snapshot) }, [snapshot])
+      useEffect(() => { backend.ownerScope.assertCurrent(snapshot) }, [snapshot, user])
       return <div>private data</div>
     }
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<AuthProvider><ProtectedRoute><Data /></ProtectedRoute></AuthProvider>)
     await screen.findByText('private data')
+    await act(async () => {
+      emit(null)
+      emit(account('owner'))
+      for (let i = 0; i < 20; i += 1) await Promise.resolve()
+    })
+    expect(screen.getByText('private data')).toBeInTheDocument()
   })
 
   it('does not hide any other error', async () => {

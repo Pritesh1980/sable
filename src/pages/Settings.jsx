@@ -36,6 +36,7 @@ function Choice({ label, value, options, onPick }) {
 
 export default function Settings({ artists, setArtists, ideas, setIdeas, boards, setBoards, concepts, setConcepts, saved, setSaved, favourites, setFavourites, conventionOverrides, setConventionOverrides, onExportBackup, copilotEnabled, onToggleCopilot }) {
   const auth = useAuth()
+  const [signOutFailed, setSignOutFailed] = useState(false)
   const { fontSize, toggleFont } = useTheme()
   const onIOS = isIOS()
   const shortcutUrl = onIOS ? getShareShortcutUrl() : ''
@@ -70,12 +71,21 @@ export default function Settings({ artists, setArtists, ideas, setIdeas, boards,
           <div className="flex items-center justify-between gap-4">
             <p className="text-cream text-sm font-mono">{auth.user.email}</p>
             <button
-              onClick={() => auth.signOut()}
+              onClick={async () => {
+                setSignOutFailed(false)
+                try { await auth.signOut() } catch { setSignOutFailed(true) }
+              }}
               className="px-4 min-h-11 border border-ink-border hover:border-cream-muted/50 text-cream-muted hover:text-accent text-sm font-body rounded-xs transition-colors"
             >
               Sign out
             </button>
           </div>
+          {signOutFailed && (
+            <p role="alert" className="text-cream text-sm font-body mt-2 leading-relaxed">
+              Couldn&apos;t sign out because Sable can&apos;t reach its server. Nothing on this device has
+              changed. Try again when you&apos;re online, so anything not yet synced isn&apos;t lost.
+            </p>
+          )}
           <p className="text-cream-muted/90 text-xs font-body mt-2 leading-relaxed">
             {backend.kind === 'local'
               ? "Signing out clears displayed caches, not this owner's device-only library. Sign in as the same owner on this device to see it again; this is not a cloud copy."
