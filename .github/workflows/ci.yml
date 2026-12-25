@@ -59,6 +59,8 @@ jobs:
         run: npm run test:coverage
       - name: Build production app
         run: npm run build
+      - name: Audit bundle and precache budgets
+        run: npm run audit:bundle
       # Code quality, duplication and coverage (sonar-project.properties).
       # CI-based analysis: turn OFF Automatic Analysis in SonarQube Cloud
       # (Administration → Analysis Method) or this step errors out.
