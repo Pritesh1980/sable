@@ -57,7 +57,7 @@ jobs:
         with:
           name: coverage-lcov
           path: coverage/lcov.info
-          retention-days: 1
+          retention-days: 7
           if-no-files-found: error
 
   sonar:
@@ -129,7 +129,7 @@ jobs:
         if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
       - name: Run browser tests
-        run: npx playwright test --shard=${{ matrix.shard }}/2
+        run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       # Traces, screenshots and the HTML report — enough to debug a failure
       # without reproducing it locally.
       - name: Upload Playwright report

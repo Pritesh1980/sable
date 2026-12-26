@@ -162,12 +162,23 @@ describe('GitHub repository configuration', () => {
     // Skipped (not failed) on forks, Dependabot and before setup: no secret.
     expect(workflow).toContain("if: env.SONAR_TOKEN != ''")
     // Sonar's new-code and blame data need full history, not a shallow clone.
-    expect(workflow).toContain('sonar:')
-    expect(workflow).toContain('needs: test-and-build')
-    expect(workflow).toContain('name: coverage-lcov')
-    expect(workflow).toContain('path: ~/.sonar/cache')
-    expect(workflow).toMatch(/SonarSource\/sonarqube-scan-action@[0-9a-f]{40}/)
-    expect(workflow).toContain('fetch-depth: 0')
+    const testAndBuildJob = workflow.slice(
+      workflow.indexOf('  test-and-build:'),
+      workflow.indexOf('  sonar:')
+    )
+    const sonarJob = workflow.slice(
+      workflow.indexOf('  sonar:'),
+      workflow.indexOf('  # Browser tests')
+    )
+    expect(testAndBuildJob).toContain('name: coverage-lcov')
+    expect(testAndBuildJob).toContain('path: coverage/lcov.info')
+    expect(testAndBuildJob).toContain('retention-days: 7')
+    expect(sonarJob).toContain('needs: test-and-build')
+    expect(sonarJob).toContain('name: coverage-lcov')
+    expect(sonarJob).toContain('path: coverage')
+    expect(sonarJob).toContain('path: ~/.sonar/cache')
+    expect(sonarJob).toMatch(/SonarSource\/sonarqube-scan-action@[0-9a-f]{40}/)
+    expect(sonarJob).toContain('fetch-depth: 0')
     expect(sonar).toContain('sonar.organization=pritesh1980')
     expect(sonar).toContain('sonar.projectKey=Pritesh1980_sable')
     expect(sonar).toContain('sonar.javascript.lcov.reportPaths=coverage/lcov.info')
@@ -182,7 +193,8 @@ describe('GitHub repository configuration', () => {
     const smoke = readRepoFile('.github/workflows/live-smoke.yml')
     const viteConfig = readRepoFile('vite.config.js')
 
-    expect(ci).toContain('--shard=${{ matrix.shard }}/2')
+    expect(ci).toContain('shard: [1, 2]')
+    expect(ci).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}')
     expect(ci).toContain('playwright-report-shard-${{ matrix.shard }}')
     for (const wf of [ci, smoke]) {
       expect(wf).toContain('path: ~/.cache/ms-playwright')
