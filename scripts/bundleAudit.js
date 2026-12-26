@@ -1,14 +1,15 @@
 // Build-output and PWA precache auditor (`npm run audit:bundle`).
 // Checks the built `dist/` (or `--dir <path>` with `--base <path>`) against
 // gzip entry budgets, heavy-runtime isolation, and SW BUILD_MANIFEST integrity.
-import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseArgs as parseNodeArgs } from 'node:util'
 import { gzipSync } from 'node:zlib'
 
 export const DEFAULT_BUDGETS = {
-  // Measured Dec 2026: entry JS ~135 KiB gzip, entry CSS ~14.4 KiB gzip,
-  // SW precache ~4.91 MiB raw across 75 assets (~22–26% headroom each).
+  // Measured Dec 2026: entry JS ~134 KiB gzip, entry CSS ~14.3 KiB gzip,
+  // SW precache ~4.91 MiB raw across 75 assets (headroom for organic growth).
   entryJsGzipBytes: 170 * 1024,
   entryCssGzipBytes: 24 * 1024,
   maxPrecacheRawBytes: 6 * 1024 * 1024,
@@ -21,6 +22,7 @@ export const DEFAULT_BUDGETS = {
     /\/guide\//,
     /\/audit\.html$/,
   ],
+  forbiddenPrecacheStrings: ['onnxruntime-web'],
   requiredPrecachePatterns: [
     /\/assets\/three\.module-.*\.js$/,
     /\/models\/arm-upper\.glb$/,
@@ -187,6 +189,15 @@ export function auditBuildDir(distDir, { base = '/', budgets = DEFAULT_BUDGETS }
       continue
     }
     precacheRawBytes += statSync(full).size
+    const forbiddenStrings = budgets.forbiddenPrecacheStrings ?? []
+    if (forbiddenStrings.length > 0 && /\.(js|mjs)$/i.test(rel)) {
+      const text = readFileSync(full, 'utf8')
+      for (const needle of forbiddenStrings) {
+        if (text.includes(needle)) {
+          violations.push(`Forbidden runtime marker "${needle}" found inside precached JS: ${url}`)
+        }
+      }
+    }
   }
 
   for (const re of budgets.requiredPrecachePatterns) {
@@ -272,19 +283,29 @@ export function formatMarkdownSummary(report) {
   return `${lines.join('\n')}\n`
 }
 
-function parseArgs(argv) {
-  let dir = 'dist'
-  let base = process.env.VITE_BASE || '/'
-  for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === '--dir' && argv[i + 1]) dir = argv[++i]
-    else if (argv[i] === '--base' && argv[i + 1]) base = argv[++i]
-  }
-  return { dir, base }
+function parseCliArgs(argv) {
+  const { values } = parseNodeArgs({
+    args: argv,
+    options: {
+      dir: { type: 'string', default: 'dist' },
+      base: { type: 'string', default: process.env.VITE_BASE || '/' },
+    },
+    strict: true,
+    allowPositionals: false,
+  })
+  return { dir: values.dir, base: values.base }
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isMain = (() => {
+  if (!process.argv[1]) return false
+  try {
+    return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+  } catch {
+    return false
+  }
+})()
 if (isMain) {
-  const { dir, base } = parseArgs(process.argv.slice(2))
+  const { dir, base } = parseCliArgs(process.argv.slice(2))
   const report = auditBuildDir(dir, { base })
   const md = formatMarkdownSummary(report)
   const { summary } = report

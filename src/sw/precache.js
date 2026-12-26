@@ -21,8 +21,9 @@ const INCLUDE = [
 
 // Optional ML runtime chunks (CLIP / ONNX): only loaded when the user opts
 // into style indexing online (which already fetches ~150 MB of model weights).
-// Leaving them out of the install-time precache saves ~540 kB+ on first visit
-// while runtime fetch caching in public/sw.js still caches them once used.
+// Leaving them out of the install-time precache saves ~540 kB+ on first visit.
+// Runtime fetch caching in public/sw.js caches them for the current deploy;
+// activation cleanup still sweeps unmanifested assets/ files on the next deploy.
 const EXCLUDE = [/^assets\/transformers\.web-.*\.js$/, /^assets\/ort-wasm.*\.(js|mjs|wasm)$/]
 
 // `base` is the deploy path ('/' at a root host, '/sable/' on GitHub Pages) —

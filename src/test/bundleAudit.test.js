@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   auditBuildDir,
@@ -8,6 +9,8 @@ import {
   parseHtmlEntryAssets,
   parseSwManifest,
 } from '../../scripts/bundleAudit'
+
+const SCRIPT_PATH = resolve('scripts/bundleAudit.js')
 
 function withTempDist(files, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'sable-bundle-audit-'))
@@ -173,5 +176,66 @@ describe('auditBuildDir', () => {
       expect(report.violations.some((v) => v.includes('SW precache raw size'))).toBe(true)
       expect(formatMarkdownSummary(report)).toContain('#### Violations')
     })
+  })
+
+  it('fails when a renamed ML chunk leaks into the precache manifest by content marker', () => {
+    const files = minimalDist('/', {
+      manifest: [
+        '/assets/index-aaa.js',
+        '/assets/index-bbb.css',
+        '/assets/three.module-ccc.js',
+        '/assets/renamed-ml-chunk-xyz.js',
+        '/models/arm-upper.glb',
+        '/models/arm-forearm.glb',
+      ],
+      extraFiles: {
+        'assets/renamed-ml-chunk-xyz.js': 'import "onnxruntime-web"\n',
+      },
+    })
+    withTempDist(files, (dir) => {
+      const report = auditBuildDir(dir, { base: '/' })
+      expect(report.ok).toBe(false)
+      expect(report.violations.some((v) => v.includes('onnxruntime-web') && v.includes('renamed-ml-chunk-xyz.js'))).toBe(true)
+    })
+  })
+})
+
+describe('bundleAudit CLI', () => {
+  it('exits 0 on a passing build and appends summary to GITHUB_STEP_SUMMARY', () => {
+    withTempDist(minimalDist('/'), (dir) => {
+      const summaryFile = join(dir, 'summary.md')
+      const res = spawnSync(process.execPath, [SCRIPT_PATH, '--dir', dir, '--base', '/'], {
+        encoding: 'utf8',
+        env: { ...process.env, GITHUB_STEP_SUMMARY: summaryFile },
+      })
+      expect(res.status).toBe(0)
+      expect(res.stdout).toContain('[bundle-audit] PASS')
+      const md = readFileSync(summaryFile, 'utf8')
+      expect(md).toContain('### Bundle & PWA Precache Audit')
+      expect(md).toContain('**PASS**')
+    })
+  })
+
+  it('exits 1 on a failing build, logs violations, and writes summary', () => {
+    const files = minimalDist('/', {
+      entryJs: 'const marker = "onnxruntime-web"\n',
+    })
+    withTempDist(files, (dir) => {
+      const summaryFile = join(dir, 'summary.md')
+      const res = spawnSync(process.execPath, [SCRIPT_PATH, '--dir', dir, '--base', '/'], {
+        encoding: 'utf8',
+        env: { ...process.env, GITHUB_STEP_SUMMARY: summaryFile },
+      })
+      expect(res.status).toBe(1)
+      expect(res.stderr).toContain('onnxruntime-web')
+      const md = readFileSync(summaryFile, 'utf8')
+      expect(md).toContain('**FAIL**')
+      expect(md).toContain('#### Violations')
+    })
+  })
+
+  it('fails loudly on unknown CLI flags instead of silently auditing dist/', () => {
+    const res = spawnSync(process.execPath, [SCRIPT_PATH, '--bogus'], { encoding: 'utf8' })
+    expect(res.status).not.toBe(0)
   })
 })
