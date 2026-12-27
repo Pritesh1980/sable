@@ -52,6 +52,8 @@ jobs:
         run: npm run test:coverage
       - name: Build production app
         run: npm run build
+      - name: Audit bundle and precache budgets
+        run: npm run audit:bundle
       - name: Upload coverage report
         uses: actions/upload-artifact@v7
         with:
