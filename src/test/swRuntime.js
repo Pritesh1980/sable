@@ -41,9 +41,10 @@ function fakeCaches() {
   }
 }
 
-export function loadServiceWorker({ base = '/', manifest = [], host, caches = fakeCaches() }) {
+export function loadServiceWorker({ base = '/', manifest = [], optionalAssets = [], host, caches = fakeCaches() }) {
   const source = readFileSync(join(process.cwd(), 'public/sw.js'), 'utf8')
     .replace('/* __PRECACHE_MANIFEST__ */ []', JSON.stringify(manifest))
+    .replace('/* __OPTIONAL_ASSETS__ */ []', JSON.stringify(optionalAssets))
   const handlers = {}
   const requests = []
   const fetchFrom = async (input, init = {}) => {

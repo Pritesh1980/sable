@@ -278,6 +278,53 @@ describe('photos and scripts', () => {
   })
 })
 
+describe('preserving ML caches across deploys', () => {
+  it('deletes old tattoo-* caches while preserving share and transformers-cache buckets', async () => {
+    const host = goodHost()
+    const sw = loadServiceWorker({ manifest: files(host.build), host: (request) => host.answer(request) })
+    const oldCache = await sw.caches.open('tattoo-v7')
+    await oldCache.put('/assets/old.js', file('old'))
+    const shareCache = await sw.caches.open('sable-share-v1')
+    await shareCache.put('/share-stash/latest', new Response('img', { headers: { 'Content-Type': 'image/png' } }))
+    const mlCache = await sw.caches.open('transformers-cache')
+    await mlCache.put('https://huggingface.co/model.onnx', file('weights'))
+
+    await sw.install()
+    await sw.activate()
+
+    expect(await sw.caches.keys()).toEqual(expect.arrayContaining(['tattoo-v8', 'sable-share-v1', 'transformers-cache']))
+    expect(await sw.caches.keys()).not.toContain('tattoo-v7')
+    expect(await (await shareCache.match('/share-stash/latest')).text()).toBe('img')
+    expect(await (await mlCache.match('https://huggingface.co/model.onnx')).text()).toBe('weights')
+  })
+
+  it('never precaches OPTIONAL_ASSETS on install, spares current hashes on activate, and sweeps stale hashes', async () => {
+    const host = goodHost()
+    const optionalAssets = ['/assets/transformers.web-NEW.js', '/assets/ort-wasm-NEW.wasm']
+    const sw = loadServiceWorker({
+      manifest: files(host.build),
+      optionalAssets,
+      host: (request) => host.answer(request),
+    })
+    const activeCache = await sw.caches.open('tattoo-v8')
+    await activeCache.put('/assets/index-OLD.js', file('old-app'))
+    await activeCache.put('/assets/transformers.web-OLD.js', file('old-ml'))
+    await activeCache.put('/assets/transformers.web-NEW.js', file('new-ml'))
+    await activeCache.put('/assets/ort-wasm-NEW.wasm', file('new-wasm'))
+
+    await sw.install()
+    const fetchedPaths = sw.requests.map((request) => new URL(request.url).pathname)
+    expect(fetchedPaths).not.toContain('/assets/transformers.web-NEW.js')
+    expect(fetchedPaths).not.toContain('/assets/ort-wasm-NEW.wasm')
+
+    await sw.activate()
+    expect(await activeCache.match('/assets/index-OLD.js')).toBeUndefined()
+    expect(await activeCache.match('/assets/transformers.web-OLD.js')).toBeUndefined()
+    expect(await (await activeCache.match('/assets/transformers.web-NEW.js')).text()).toBe('new-ml')
+    expect(await (await activeCache.match('/assets/ort-wasm-NEW.wasm')).text()).toBe('new-wasm')
+  })
+})
+
 describe('public/sw.js mirrors src/sw/appPage.js', () => {
   const source = readFileSync(join(process.cwd(), 'public/sw.js'), 'utf8')
 
