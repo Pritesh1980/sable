@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { buildGrabber, grabberBody, parseLineupHash, MAX_HANDOFF_CHARS } from '../data/lineupGrabber'
 import { parseLineup } from '../data/lineup'

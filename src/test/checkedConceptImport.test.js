@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { Blob as NodeBlob } from 'node:buffer'
 import { webcrypto } from 'node:crypto'

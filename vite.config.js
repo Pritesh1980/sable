@@ -20,8 +20,6 @@ export default defineConfig({
   },
   test: {
     exclude: [...configDefaults.exclude, 'server/**'],
-    environment: 'jsdom',
-    setupFiles: ['./src/test/setup.js'],
     globals: true,
     // Specs assume the offline local backend; don't let a developer's
     // .env.local (e.g. VITE_BACKEND=supabase) leak into the suite.
@@ -43,5 +41,27 @@ export default defineConfig({
       // The line-up seed is data held as text, not code worth measuring.
       exclude: ['src/test/**', 'src/data/lineups/**'],
     },
+    // Pure-Node unit tests skip jsdom startup; files that need DOM globals opt
+    // back in with `// @vitest-environment jsdom`.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['src/**/*.{test,spec}.js'],
+          environment: 'node',
+          setupFiles: ['./src/test/setupNode.js'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'ui',
+          include: ['src/**/*.{test,spec}.jsx'],
+          environment: 'jsdom',
+          setupFiles: ['./src/test/setup.js'],
+        },
+      },
+    ],
   },
 })

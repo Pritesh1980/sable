@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 // Backup v2 (#114): a backup used to dump in-memory display values, so a

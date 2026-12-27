@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { planShowPack, packStatus } from '../data/showPack'
 import { createShowPackStore } from '../data/showPackStore'

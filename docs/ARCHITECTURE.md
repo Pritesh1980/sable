@@ -1124,7 +1124,7 @@ is a guess wearing a test's clothing.
 
 ### What jsdom cannot see
 
-Vitest runs in jsdom, which has no layout, no real touch, no stacking order, no camera,
+Vitest runs `.js` tests in Node and `.jsx` tests in jsdom (plus `.js` files that opt into jsdom). Even under jsdom, it has no layout, no real touch, no stacking order, no camera,
 no WebGL and no service worker. A separate Playwright suite (`e2e/`, `npm run test:e2e`)
 drives the *built* demo on an emulated iPhone, plus a desktop project and a second build
 under `/sable/`. It is its own CI job. It guards page width at 320–390px, swipes and

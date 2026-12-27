@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { buildConceptIdeaDraft, appendConceptIdeaImage, stageConceptIdeaImage } from '../data/conceptIdeas'
 import { stageImage } from '../data/imageStaging'

@@ -352,7 +352,7 @@ whole conversation, so cost grows with what a session is carrying.
 
 - Test runner: **Vitest** (`npm test` to run, `npm run test:watch` during development)
 - Tests live in `src/test/`
-- Setup file: `src/test/setup.js` (provides localStorage mock + fake-indexeddb)
+- Setup files: `.jsx` specs run in jsdom with `src/test/setup.js` (localStorage mock + fake-indexeddb + jest-dom matchers); `.js` specs run in pure Node with `src/test/setupNode.js` (localStorage mock + fake-indexeddb only). DOM tests in `.js` files opt in with `// @vitest-environment jsdom` on line 1 (plus `import '@testing-library/jest-dom'` if they use jest-dom matchers).
 - Use `@testing-library/react` for hooks and components
 - `npm test` is pinned to the **local** backend via `vite.config.js` (`test.env`), so a `VITE_BACKEND=supabase` in your `.env.local` won't leak in and fail the sync/owner specs.
 - Non-bundled files (e.g. `public/sw.js`) can't be imported: put the logic in a pure `src/` module with unit tests, plus a "contract test" that reads the file and asserts key invariants.
