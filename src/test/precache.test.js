@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { selectPrecacheAssets, isObsoleteAsset } from '../sw/precache'
+import { selectPrecacheAssets, selectOptionalAssets, isObsoleteAsset, isObsoleteCache, CACHE_PREFIX } from '../sw/precache'
 import precachePlugin, { injectManifest } from '../../scripts/precachePlugin'
 
 describe('selectPrecacheAssets', () => {
@@ -115,19 +115,71 @@ describe('isObsoleteAsset', () => {
     // A root-path asset is not ours to sweep when deployed under a sub-path.
     expect(isObsoleteAsset('/assets/index-OLD.js', m, '/sable/')).toBe(false)
   })
+
+  it('spares optional ML assets from the current build while sweeping stale hashes', () => {
+    const optional = ['/assets/transformers.web-NEW.js', '/assets/ort-wasm-NEW.wasm']
+    expect(isObsoleteAsset('/assets/transformers.web-NEW.js', manifest, '/', optional)).toBe(false)
+    expect(isObsoleteAsset('/assets/ort-wasm-NEW.wasm', manifest, '/', optional)).toBe(false)
+    expect(isObsoleteAsset('/assets/transformers.web-OLD.js', manifest, '/', optional)).toBe(true)
+    expect(isObsoleteAsset('/assets/ort-wasm-OLD.wasm', manifest, '/', optional)).toBe(true)
+
+    const subOptional = ['/sable/assets/transformers.web-NEW.js']
+    expect(isObsoleteAsset('/sable/assets/transformers.web-NEW.js', ['/sable/assets/index-NEW.js'], '/sable/', subOptional)).toBe(false)
+    expect(isObsoleteAsset('/sable/assets/transformers.web-OLD.js', ['/sable/assets/index-NEW.js'], '/sable/', subOptional)).toBe(true)
+  })
+})
+
+describe('selectOptionalAssets', () => {
+  const files = [
+    'assets/index-aaa.js',
+    'assets/index-bbb.css',
+    'assets/three.module-ccc.js',
+    'assets/transformers.web-BZrsRELz.js',
+    'assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm',
+    'assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.mjs',
+    'models/arm-upper.glb',
+  ]
+
+  it('returns only sorted deduplicated optional ML runtime chunks under the deploy base', () => {
+    expect(selectOptionalAssets([...files, 'assets/transformers.web-BZrsRELz.js'])).toEqual([
+      '/assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.mjs',
+      '/assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm',
+      '/assets/transformers.web-BZrsRELz.js',
+    ])
+    expect(selectOptionalAssets(files, '/sable/')).toEqual([
+      '/sable/assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.mjs',
+      '/sable/assets/ort-wasm-simd-threaded.asyncify-CxOG5pUO.wasm',
+      '/sable/assets/transformers.web-BZrsRELz.js',
+    ])
+  })
+})
+
+describe('isObsoleteCache', () => {
+  it('deletes only older Sable asset caches and spares share and third-party caches', () => {
+    expect(CACHE_PREFIX).toBe('tattoo-')
+    expect(isObsoleteCache('tattoo-v7', 'tattoo-v8')).toBe(true)
+    expect(isObsoleteCache('tattoo-v1', 'tattoo-v8')).toBe(true)
+    expect(isObsoleteCache('tattoo-v8', 'tattoo-v8')).toBe(false)
+    expect(isObsoleteCache('sable-share-v1', 'tattoo-v8')).toBe(false)
+    expect(isObsoleteCache('transformers-cache', 'tattoo-v8')).toBe(false)
+    expect(isObsoleteCache('other-library-cache', 'tattoo-v8')).toBe(false)
+  })
 })
 
 describe('injectManifest', () => {
-  const source = "const BUILD_MANIFEST = /* __PRECACHE_MANIFEST__ */ []\n"
+  const source = "const BUILD_MANIFEST = /* __PRECACHE_MANIFEST__ */ []\nconst OPTIONAL_ASSETS = /* __OPTIONAL_ASSETS__ */ []\n"
 
-  it('replaces the placeholder with the JSON asset list', () => {
-    const out = injectManifest(source, ['/assets/a.js', '/assets/b.css'])
+  it('replaces both manifest placeholders with JSON asset lists', () => {
+    const out = injectManifest(source, ['/assets/a.js', '/assets/b.css'], ['/assets/transformers.web-1.js'])
     expect(out).toContain('const BUILD_MANIFEST = ["/assets/a.js","/assets/b.css"]')
+    expect(out).toContain('const OPTIONAL_ASSETS = ["/assets/transformers.web-1.js"]')
     expect(out).not.toContain('__PRECACHE_MANIFEST__')
+    expect(out).not.toContain('__OPTIONAL_ASSETS__')
   })
 
-  it('throws if the placeholder has drifted out of sw.js', () => {
+  it('throws if either placeholder has drifted out of sw.js', () => {
     expect(() => injectManifest('const nope = []', ['/assets/a.js'])).toThrow(/__PRECACHE_MANIFEST__/)
+    expect(() => injectManifest('const BUILD_MANIFEST = /* __PRECACHE_MANIFEST__ */ []', ['/assets/a.js'])).toThrow(/__OPTIONAL_ASSETS__/)
   })
 })
 
@@ -137,16 +189,27 @@ describe('precache build plugin', () => {
     try {
       mkdirSync(join(root, 'public'))
       mkdirSync(join(root, 'dist', 'assets'), { recursive: true })
-      writeFileSync(join(root, 'public', 'sw.js'), 'const BUILD_MANIFEST = /* __PRECACHE_MANIFEST__ */ []')
-      writeFileSync(join(root, 'dist', 'sw.js'), 'const BUILD_MANIFEST = ["/assets/old.js"]')
+      writeFileSync(
+        join(root, 'public', 'sw.js'),
+        'const BUILD_MANIFEST = /* __PRECACHE_MANIFEST__ */ []\nconst OPTIONAL_ASSETS = /* __OPTIONAL_ASSETS__ */ []',
+      )
+      writeFileSync(
+        join(root, 'dist', 'sw.js'),
+        'const BUILD_MANIFEST = ["/assets/old.js"]\nconst OPTIONAL_ASSETS = ["/assets/transformers.web-old.js"]',
+      )
       writeFileSync(join(root, 'dist', 'assets', 'new.js'), '')
+      writeFileSync(join(root, 'dist', 'assets', 'transformers.web-new.js'), '')
       const plugin = precachePlugin()
       plugin.configResolved({ root, build: { outDir: 'dist' }, base: '/' })
 
       plugin.closeBundle()
 
-      expect(readFileSync(join(root, 'dist', 'sw.js'), 'utf8')).toContain('/assets/new.js')
-      expect(readFileSync(join(root, 'dist', 'sw.js'), 'utf8')).not.toContain('/assets/old.js')
+      const built = readFileSync(join(root, 'dist', 'sw.js'), 'utf8')
+      expect(built).toContain('/assets/new.js')
+      expect(built).not.toContain('/assets/old.js')
+      expect(built).toContain('const OPTIONAL_ASSETS = ["/assets/transformers.web-new.js"]')
+      expect(built).not.toContain('/assets/transformers.web-old.js')
+      expect(built).not.toMatch(/BUILD_MANIFEST = \[[^\]]*transformers\.web/)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -156,8 +219,18 @@ describe('precache build plugin', () => {
 describe('public/sw.js precache contract', () => {
   const sw = readFileSync(join(process.cwd(), 'public/sw.js'), 'utf8')
 
-  it('carries the build-manifest placeholder for the Vite plugin to fill', () => {
+  it('carries both build-time manifest placeholders for the Vite plugin to fill', () => {
     expect(sw).toMatch(/const BUILD_MANIFEST = \/\* __PRECACHE_MANIFEST__ \*\/ \[\]/)
+    expect(sw).toMatch(/const OPTIONAL_ASSETS = \/\* __OPTIONAL_ASSETS__ \*\/ \[\]/)
+  })
+
+  it('limits activate cache deletion to tattoo-* caches and spares current optional ML assets', () => {
+    const installBlock = sw.slice(sw.indexOf("addEventListener('install'"), sw.indexOf("addEventListener('activate'"))
+    const activateBlock = sw.slice(sw.indexOf("addEventListener('activate'"), sw.indexOf("addEventListener('fetch'"))
+    expect(sw).toMatch(new RegExp(`const CACHE_PREFIX = '${CACHE_PREFIX}'`))
+    expect(activateBlock).toContain('k.startsWith(CACHE_PREFIX)')
+    expect(activateBlock).toContain('!OPTIONAL_ASSETS.includes(path)')
+    expect(installBlock).not.toContain('OPTIONAL_ASSETS')
   })
 
   it('bumps the cache version past v3 (precache is a caching-behaviour change)', () => {

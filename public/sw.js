@@ -13,7 +13,11 @@
 // v7 bypasses private relay status and result responses even on same-origin hosts.
 // v8 saves the page only on install, checked and together with the files it
 // needs, so a sign-in or error page can't replace it (#320). Page logic mirrors
-// src/sw/appPage.js (src/test/swOffline.test.js runs this file).
+// src/sw/appPage.js (src/test/swOffline.test.js runs this file). Within v8,
+// activate() was narrowed to delete only tattoo-* caches and spare
+// OPTIONAL_ASSETS (#327); the stored format is unchanged, so no bump to v9 is
+// needed (bumping would unnecessarily drop runtime-cached ML chunks).
+const CACHE_PREFIX = 'tattoo-'
 const CACHE_NAME = 'tattoo-v8'
 
 // The path this SW is served from is the deploy base: '/sw.js' → '/',
@@ -37,6 +41,13 @@ const SHARE_STASH = BASE + 'share-stash/latest'
 // Filled by scripts/precachePlugin.js during `vite build`; empty in dev, where
 // there is no hashed build output to precache.
 const BUILD_MANIFEST = /* __PRECACHE_MANIFEST__ */ []
+
+// Optional ML runtime assets from this build: never precached on install,
+// but spared by activate-time assets/ cleanup until a future deploy changes
+// their content hash. Runtime fetch caching stores same-origin
+// transformers.web-*.js here on opt-in use; the bundled ort-wasm* file is only
+// a local fallback (Transformers.js loads ORT from cdn.jsdelivr.net by default).
+const OPTIONAL_ASSETS = /* __OPTIONAL_ASSETS__ */ []
 
 // The one cross-origin exception we cache: Google Fonts CSS + woff2 files.
 // Immutable/versioned and safe to serve stale; caching them makes fonts work
@@ -119,25 +130,30 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            // SHARE_CACHE holds a just-shared image waiting to be collected by
-            // the page — dropping it here would lose a share that arrived while
-            // a new worker was activating.
-            .filter((k) => k !== CACHE_NAME && k !== SHARE_CACHE)
+            // Only delete older Sable asset caches (`tattoo-*`). Spare SHARE_CACHE
+            // (pending user share) and third-party caches like Transformers.js's
+            // `transformers-cache` (~67 MB model weights). Mirrors isObsoleteCache
+            // in src/sw/precache.js.
+            .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME && k !== SHARE_CACHE)
             .map((k) => caches.delete(k))
         )
       )
       .then(() =>
         // Sweep hashed /assets/ entries that are not in the current build's
-        // manifest — content-hashed filenames from older builds are
-        // unreachable and would otherwise accumulate forever. Mirrors
-        // isObsoleteAsset in src/sw/precache.js.
+        // manifest or optional runtime list — content-hashed filenames from
+        // older builds are unreachable and would otherwise accumulate forever.
+        // Mirrors isObsoleteAsset in src/sw/precache.js.
         caches.open(CACHE_NAME).then((cache) =>
           cache.keys().then((requests) =>
             Promise.all(
               requests
                 .filter((req) => {
                   const path = new URL(req.url).pathname
-                  return path.startsWith(BASE + 'assets/') && !BUILD_MANIFEST.includes(path)
+                  return (
+                    path.startsWith(BASE + 'assets/') &&
+                    !BUILD_MANIFEST.includes(path) &&
+                    !OPTIONAL_ASSETS.includes(path)
+                  )
                 })
                 .map((req) => cache.delete(req))
             )

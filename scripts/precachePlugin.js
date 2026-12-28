@@ -5,15 +5,21 @@
 // second visit. Dev is untouched (public/sw.js keeps an empty manifest).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { selectPrecacheAssets } from '../src/sw/precache.js'
+import { selectOptionalAssets, selectPrecacheAssets } from '../src/sw/precache.js'
 
 const PLACEHOLDER = /const BUILD_MANIFEST = \/\* __PRECACHE_MANIFEST__ \*\/ \[\]/
+const OPTIONAL_PLACEHOLDER = /const OPTIONAL_ASSETS = \/\* __OPTIONAL_ASSETS__ \*\/ \[\]/
 
-export function injectManifest(swSource, assets) {
+export function injectManifest(swSource, assets, optionalAssets = []) {
   if (!PLACEHOLDER.test(swSource)) {
     throw new Error('precachePlugin: __PRECACHE_MANIFEST__ placeholder not found in sw.js — did public/sw.js drift?')
   }
-  return swSource.replace(PLACEHOLDER, `const BUILD_MANIFEST = ${JSON.stringify(assets)}`)
+  if (!OPTIONAL_PLACEHOLDER.test(swSource)) {
+    throw new Error('precachePlugin: __OPTIONAL_ASSETS__ placeholder not found in sw.js — did public/sw.js drift?')
+  }
+  return swSource
+    .replace(PLACEHOLDER, `const BUILD_MANIFEST = ${JSON.stringify(assets)}`)
+    .replace(OPTIONAL_PLACEHOLDER, `const OPTIONAL_ASSETS = ${JSON.stringify(optionalAssets)}`)
 }
 
 function walk(dir, root = dir) {
@@ -36,10 +42,12 @@ export default function precachePlugin() {
       base = config.base // '/' or e.g. '/sable/' — prefixed onto every cached URL
     },
     closeBundle() {
-      const assets = selectPrecacheAssets(walk(outDir), base)
+      const files = walk(outDir)
+      const assets = selectPrecacheAssets(files, base)
+      const optionalAssets = selectOptionalAssets(files, base)
       const swPath = join(outDir, 'sw.js')
-      writeFileSync(swPath, injectManifest(readFileSync(sourcePath, 'utf8'), assets))
-      console.log(`[precache] injected ${assets.length} assets into sw.js`)
+      writeFileSync(swPath, injectManifest(readFileSync(sourcePath, 'utf8'), assets, optionalAssets))
+      console.log(`[precache] injected ${assets.length} assets (+${optionalAssets.length} optional) into sw.js`)
     },
   }
 }
