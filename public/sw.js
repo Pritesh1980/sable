@@ -13,7 +13,10 @@
 // v7 bypasses private relay status and result responses even on same-origin hosts.
 // v8 saves the page only on install, checked and together with the files it
 // needs, so a sign-in or error page can't replace it (#320). Page logic mirrors
-// src/sw/appPage.js (src/test/swOffline.test.js runs this file).
+// src/sw/appPage.js (src/test/swOffline.test.js runs this file). Within v8,
+// activate() was narrowed to delete only tattoo-* caches and spare
+// OPTIONAL_ASSETS (#327); the stored format is unchanged, so no bump to v9 is
+// needed (bumping would unnecessarily drop runtime-cached ML chunks).
 const CACHE_PREFIX = 'tattoo-'
 const CACHE_NAME = 'tattoo-v8'
 
@@ -40,8 +43,10 @@ const SHARE_STASH = BASE + 'share-stash/latest'
 const BUILD_MANIFEST = /* __PRECACHE_MANIFEST__ */ []
 
 // Optional ML runtime assets from this build: never precached on install,
-// but spared by activate-time assets/ cleanup if a user has runtime-cached
-// them until a future deploy changes their content hash.
+// but spared by activate-time assets/ cleanup until a future deploy changes
+// their content hash. Runtime fetch caching stores same-origin
+// transformers.web-*.js here on opt-in use; the bundled ort-wasm* file is only
+// a local fallback (Transformers.js loads ORT from cdn.jsdelivr.net by default).
 const OPTIONAL_ASSETS = /* __OPTIONAL_ASSETS__ */ []
 
 // The one cross-origin exception we cache: Google Fonts CSS + woff2 files.

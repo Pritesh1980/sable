@@ -306,22 +306,48 @@ describe('preserving ML caches across deploys', () => {
       optionalAssets,
       host: (request) => host.answer(request),
     })
+
+    // Run install on an empty cache so cache-hit-before-fetch cannot mask a regression.
+    await sw.install()
     const activeCache = await sw.caches.open('tattoo-v8')
+    const fetchedPaths = sw.requests.map((request) => new URL(request.url).pathname)
+    expect(fetchedPaths).not.toContain('/assets/transformers.web-NEW.js')
+    expect(fetchedPaths).not.toContain('/assets/ort-wasm-NEW.wasm')
+    expect(await activeCache.match('/assets/transformers.web-NEW.js')).toBeUndefined()
+    expect(await activeCache.match('/assets/ort-wasm-NEW.wasm')).toBeUndefined()
+
     await activeCache.put('/assets/index-OLD.js', file('old-app'))
     await activeCache.put('/assets/transformers.web-OLD.js', file('old-ml'))
     await activeCache.put('/assets/transformers.web-NEW.js', file('new-ml'))
     await activeCache.put('/assets/ort-wasm-NEW.wasm', file('new-wasm'))
-
-    await sw.install()
-    const fetchedPaths = sw.requests.map((request) => new URL(request.url).pathname)
-    expect(fetchedPaths).not.toContain('/assets/transformers.web-NEW.js')
-    expect(fetchedPaths).not.toContain('/assets/ort-wasm-NEW.wasm')
 
     await sw.activate()
     expect(await activeCache.match('/assets/index-OLD.js')).toBeUndefined()
     expect(await activeCache.match('/assets/transformers.web-OLD.js')).toBeUndefined()
     expect(await (await activeCache.match('/assets/transformers.web-NEW.js')).text()).toBe('new-ml')
     expect(await (await activeCache.match('/assets/ort-wasm-NEW.wasm')).text()).toBe('new-wasm')
+  })
+
+  it('spares current OPTIONAL_ASSETS and sweeps stale hashes under /sable/ subpath', async () => {
+    const host = goodHost({ base: '/sable/' })
+    const sw = loadServiceWorker({
+      base: '/sable/',
+      manifest: files(host.build, '/sable/'),
+      optionalAssets: ['/sable/assets/transformers.web-NEW.js'],
+      host: (request) => host.answer(request),
+    })
+
+    await sw.install()
+    const activeCache = await sw.caches.open('tattoo-v8')
+    expect(sw.requests.map((request) => new URL(request.url).pathname)).not.toContain('/sable/assets/transformers.web-NEW.js')
+    expect(await activeCache.match('/sable/assets/transformers.web-NEW.js')).toBeUndefined()
+
+    await activeCache.put('/sable/assets/transformers.web-OLD.js', file('old-ml'))
+    await activeCache.put('/sable/assets/transformers.web-NEW.js', file('new-ml'))
+
+    await sw.activate()
+    expect(await activeCache.match('/sable/assets/transformers.web-OLD.js')).toBeUndefined()
+    expect(await (await activeCache.match('/sable/assets/transformers.web-NEW.js')).text()).toBe('new-ml')
   })
 })
 

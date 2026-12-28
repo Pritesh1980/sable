@@ -22,9 +22,10 @@ const INCLUDE = [
 // Optional ML runtime chunks (CLIP / ONNX): only loaded when the user opts
 // into style indexing online (which already fetches ~150 MB of model weights).
 // Leaving them out of the install-time precache saves ~540 kB+ on first visit.
-// Runtime fetch caching in public/sw.js caches them on opt-in use, and
-// OPTIONAL_ASSETS spares unchanged hashes across deploys while still sweeping
-// stale hashes after a dependency upgrade.
+// Runtime fetch caching in public/sw.js stores same-origin transformers.web-*.js
+// on opt-in use (the bundled ort-wasm* file is only a local fallback alongside
+// cdn.jsdelivr.net), and OPTIONAL_ASSETS spares unchanged hashes across deploys
+// while still sweeping stale hashes after a dependency upgrade.
 const EXCLUDE = [/^assets\/transformers\.web-.*\.js$/, /^assets\/ort-wasm.*\.(js|mjs|wasm)$/]
 
 export const CACHE_PREFIX = 'tattoo-'
