@@ -11,6 +11,16 @@ updates:
         update-types: [minor, patch]
     open-pull-requests-limit: 3
 
+  # Keep the private image relay's dependencies current on the same cadence.
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: monthly
+    groups:
+      server-minor-and-patch:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 3
+
   # Keep the CI actions themselves current (quarterly is plenty).
   - package-ecosystem: github-actions
     directory: /

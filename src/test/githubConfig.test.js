@@ -210,6 +210,44 @@ describe('GitHub repository configuration', () => {
     expect(viteConfig).toContain("setupFiles: ['./src/test/setup.js']")
     expect(viteConfig).toContain("include: ['src/**/*.{test,spec}.jsx']")
   })
+  it('gates GitHub Pages deploys on CI passing on main and follows least privilege', () => {
+    const workflow = readRepoFile('.github/workflows/deploy-pages.yml')
+    const topPermissions = workflow.slice(workflow.indexOf('permissions:'), workflow.indexOf('concurrency:'))
+    const buildJob = workflow.slice(workflow.indexOf('  build:'), workflow.indexOf('  deploy:'))
+    const deployJob = workflow.slice(workflow.indexOf('  deploy:'))
+
+    expect(workflow).toContain('workflow_run:')
+    expect(workflow).toContain('workflows: [CI]')
+    expect(workflow).toContain('branches: [main]')
+    expect(workflow).not.toMatch(/\n {2}push:\s*\n/)
+    expect(topPermissions).toContain('contents: read')
+    expect(topPermissions).not.toContain('pages: write')
+    expect(topPermissions).not.toContain('id-token: write')
+    expect(buildJob).toContain("github.event.workflow_run.conclusion == 'success'")
+    expect(buildJob).toContain("github.event.workflow_run.event != 'pull_request'")
+    expect(buildJob).toContain('github.event.workflow_run.head_sha')
+    expect(deployJob).toContain('pages: write')
+    expect(deployJob).toContain('id-token: write')
+  })
+
+  it('pins every GitHub Action across workflows to a full commit SHA', () => {
+    const workflows = ['ci.yml', 'deploy-pages.yml', 'dependency-review.yml', 'live-smoke.yml', 'pr-labels.yml', 'supabase-keepalive.yml']
+    for (const wf of workflows) {
+      const content = readRepoFile(`.github/workflows/${wf}`)
+      const usesLines = [...content.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)].map((m) => m[1])
+      for (const ref of usesLines) {
+        expect(ref, `${wf}: ${ref}`).toMatch(/@[0-9a-f]{40}$/)
+      }
+    }
+  })
+
+  it('covers /, /server, and github-actions in Dependabot', () => {
+    const dependabot = readRepoFile('.github/dependabot.yml')
+    expect(dependabot).toContain('directory: /')
+    expect(dependabot).toContain('directory: /server')
+    expect(dependabot).toContain('package-ecosystem: github-actions')
+  })
+
   it('takes the Node version from .nvmrc everywhere', () => {
     const want = readRepoFile('.nvmrc').trim()
     expect(want).toMatch(/^\d+$/)
