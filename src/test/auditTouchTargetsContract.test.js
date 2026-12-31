@@ -41,10 +41,12 @@ describe('touch-target audit script (#73)', () => {
     }
   })
 
-  // Default reporting mode exits 0; --check gates CI on offenders or occlusion.
-  it('exits 0 by default and supports --check gating with a step summary', () => {
+  // Default reporting mode exits 0; --check gates CI on offenders, occlusion, or empty routes.
+  it('exits 0 by default and supports --check gating with non-nav wait and step summary', () => {
     expect(script).toMatch(/process\.exit\(0\)/)
-    expect(script).toContain('--check')
+    expect(script).toMatch(/const ok\s*=\s*uniqueOffenders\.length === 0 && occluded\.length === 0 && emptyRoutes\.length === 0/)
+    expect(script).toMatch(/if \(CHECK_MODE && !ok\)\s*\{\s*process\.exit\(1\)/)
+    expect(script).toMatch(/el\.closest\('nav'\)/)
     expect(script).toContain('GITHUB_STEP_SUMMARY')
     expect(script).toMatch(/serviceWorkers:\s*'block'/)
   })

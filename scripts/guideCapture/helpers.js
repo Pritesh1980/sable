@@ -45,6 +45,7 @@ export function parseCaptureArgs(argv, env = process.env) {
       only: { type: 'string', multiple: true },
       suite: { type: 'string', multiple: true },
       url: { type: 'string' },
+      'refinement-url': { type: 'string' },
       out: { type: 'string' },
       list: { type: 'boolean', default: false },
     },
@@ -57,6 +58,7 @@ export function parseCaptureArgs(argv, env = process.env) {
     only: new Set(onlyList),
     suiteNames,
     url: values.url || env.GUIDE_URL || '',
+    refinementUrl: values['refinement-url'] || env.REFINEMENT_URL || '',
     out: values.out || '',
     list: values.list,
   }

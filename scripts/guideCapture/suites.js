@@ -211,11 +211,26 @@ async function runLayoutSuite({ browser, baseURL, screenshots, only }) {
     await mobileCtx.close()
   }
 
-  // Verify the single-row desktop header stays aligned at wide and landscape widths.
+  // Verify desktop Grid card alignment and the single-row desktop header.
   const desktopCtx = await createGuideContext(browser, { baseURL, mobile: false })
   try {
     const page = await desktopCtx.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
     await openDemo(page, '/gallery')
+    await page.getByRole('button', { name: 'Grid view', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Vesper Ash', exact: true })).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    await page.evaluate(() => Promise.all(
+      document.getAnimations()
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => {})),
+    ))
+    const cards = await Promise.all(['Vesper Ash', '@ashgrove.tattoo', '@hexen_atlas']
+      .map((name) => page.getByRole('button', { name, exact: true }).locator('..').boundingBox()))
+    expect(Math.max(...cards.map((box) => box.y)) - Math.min(...cards.map((box) => box.y))).toBeLessThan(2)
+    console.log('Verified desktop Grid row alignment')
+
     for (const viewport of [{ width: 844, height: 390 }, { width: 1280, height: 900 }]) {
       await page.setViewportSize(viewport)
       await page.goto('/gallery')
@@ -233,6 +248,7 @@ async function runLayoutSuite({ browser, baseURL, screenshots, only }) {
       }
       console.log(`Verified one-row header at ${viewport.width}px`)
     }
+    expect(errors).toEqual([])
   } finally {
     await desktopCtx.close()
   }

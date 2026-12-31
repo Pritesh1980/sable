@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { spawnSync } from 'node:child_process'
-import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   parseCaptureArgs,
   requireLocalBaseUrl,
@@ -8,7 +8,7 @@ import {
 } from '../../scripts/guideCapture/helpers.js'
 import { GUIDE_SUITES } from '../../scripts/guideCapture/suites.js'
 
-const RUNNER_PATH = resolve('scripts/captureGuide.mjs')
+const RUNNER_PATH = fileURLToPath(new URL('../../scripts/captureGuide.mjs', import.meta.url))
 
 describe('requireLocalBaseUrl', () => {
   it('accepts localhost and 127.0.0.1 URLs', () => {
@@ -35,10 +35,21 @@ describe('parseCaptureArgs', () => {
     expect(parsed.list).toBe(false)
   })
 
-  it('falls back to GUIDE_ONLY and GUIDE_URL env vars', () => {
-    const parsed = parseCaptureArgs([], { GUIDE_ONLY: 'nav-more, manage-list', GUIDE_URL: 'http://localhost:15474' })
+  it('falls back to GUIDE_ONLY, GUIDE_URL, and REFINEMENT_URL without mixing demo and refinement URLs', () => {
+    const parsed = parseCaptureArgs([], {
+      GUIDE_ONLY: 'nav-more, manage-list',
+      GUIDE_URL: 'http://localhost:15474',
+    })
     expect([...parsed.only]).toEqual(['nav-more', 'manage-list'])
     expect(parsed.url).toBe('http://localhost:15474')
+    expect(parsed.refinementUrl).toBe('')
+
+    const explicit = parseCaptureArgs(
+      ['--refinement-url', 'http://localhost:4181'],
+      { GUIDE_URL: 'http://localhost:5174' },
+    )
+    expect(explicit.url).toBe('http://localhost:5174')
+    expect(explicit.refinementUrl).toBe('http://localhost:4181')
   })
 
   it('rejects unknown CLI flags loudly', () => {

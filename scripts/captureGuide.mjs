@@ -1,12 +1,12 @@
 // Unified guide screenshot runner (`npm run capture:guide`).
-// Replaces the 8 separate capture*Guide.mjs scripts with one shared runner:
+// Consolidates captureGuide.mjs and its 7 former sibling capture*Guide.mjs scripts:
 //   npm run capture:guide
 //   npm run capture:guide -- --only concept-arm,show-pack
 //   npm run capture:guide -- --suite intake
-//   npm run capture:guide -- --suite refinement --url http://localhost:4181
+//   npm run capture:guide -- --suite refinement --refinement-url http://localhost:4181
 //   npm run capture:guide -- --list
 //
-// Still accepts GUIDE_URL and GUIDE_ONLY env vars for backwards compatibility.
+// Still accepts GUIDE_URL, REFINEMENT_URL, and GUIDE_ONLY env vars.
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import {
@@ -36,7 +36,7 @@ const screenshots = new Map()
 const resolvedUrls = new Map()
 for (const suite of plan) {
   const raw = suite.requiresRefinementServer
-    ? (args.url || process.env.REFINEMENT_URL || 'http://localhost:4181')
+    ? (args.refinementUrl || 'http://localhost:4181')
     : (args.url || 'http://localhost:5174')
   resolvedUrls.set(suite.name, requireLocalBaseUrl(raw))
 }
