@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -223,16 +223,21 @@ describe('GitHub repository configuration', () => {
     expect(topPermissions).toContain('contents: read')
     expect(topPermissions).not.toContain('pages: write')
     expect(topPermissions).not.toContain('id-token: write')
+    expect(workflow.startsWith('name: Deploy demo to GitHub Pages\n')).toBe(true)
+    expect(readRepoFile('.github/workflows/ci.yml').startsWith('name: CI\n')).toBe(true)
     expect(buildJob).toContain("github.event.workflow_run.conclusion == 'success'")
     expect(buildJob).toContain("github.event.workflow_run.event == 'push'")
     expect(buildJob).toContain("github.event.workflow_run.head_branch == 'main'")
     expect(buildJob).toContain('github.event.workflow_run.head_repository.full_name == github.repository')
+    expect(buildJob).toContain('github.sha == github.event.workflow_run.head_sha')
     expect(deployJob).toContain('pages: write')
     expect(deployJob).toContain('id-token: write')
   })
 
   it('pins every GitHub Action across workflows to a full commit SHA', () => {
-    const workflows = ['ci.yml', 'deploy-pages.yml', 'dependency-review.yml', 'live-smoke.yml', 'pr-labels.yml', 'supabase-keepalive.yml']
+    const workflows = readdirSync(resolve(testDirectory, '../../.github/workflows'))
+      .filter((f) => /\.ya?ml$/.test(f))
+    expect(workflows.length).toBeGreaterThan(0)
     for (const wf of workflows) {
       const content = readRepoFile(`.github/workflows/${wf}`)
       const usesLines = [...content.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)].map((m) => m[1])
@@ -244,9 +249,9 @@ describe('GitHub repository configuration', () => {
 
   it('covers /, /server, and github-actions in Dependabot', () => {
     const dependabot = readRepoFile('.github/dependabot.yml')
-    expect(dependabot).toContain('directory: /')
-    expect(dependabot).toContain('directory: /server')
-    expect(dependabot).toContain('package-ecosystem: github-actions')
+    expect(dependabot).toMatch(/package-ecosystem:\s*npm\n\s+directory:\s*\/\n/)
+    expect(dependabot).toMatch(/package-ecosystem:\s*npm\n\s+directory:\s*\/server\n/)
+    expect(dependabot).toMatch(/package-ecosystem:\s*github-actions\n\s+directory:\s*\/\n/)
   })
 
   it('takes the Node version from .nvmrc everywhere', () => {
