@@ -94,7 +94,7 @@ This is a personal app for one user (the owner). (A read-only share link for the
   download request is not an off-device backup; portable export embeds canonical bytes.
 - `npm run test:relay` runs offline Node tests; `npm run test:e2e:refinement` runs
   fictional auth/relay browser proofs, separately from default demo E2E. Guide capture:
-  `scripts/captureRefinementGuide.mjs`. Operations: `docs/RELAY-ACTIVATION.md` and
+  `npm run capture:guide -- --suite refinement --refinement-url http://localhost:4181`. Operations: `docs/RELAY-ACTIVATION.md` and
   `server/README.md`. Hosting, paid activation and live requests are unapproved.
 
 ### PWA Requirements
