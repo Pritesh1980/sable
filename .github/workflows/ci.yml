@@ -231,4 +231,5 @@ jobs:
             curl -fsS http://localhost:4179 >/dev/null && break
             sleep 0.5
           done
+          curl -fsS http://localhost:4179 >/dev/null || { cat /tmp/sable-targets.log; exit 1; }
           npm run audit:targets -- http://localhost:4179 --check
