@@ -92,7 +92,7 @@ jobs:
       # (Administration → Analysis Method) or this step errors out.
       - name: SonarQube Cloud scan
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@ba9859eae8dd6bd29e412f25ddbbef3d032000f4 # v8.2.2
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
 
   # Browser tests (e2e/, Playwright): real layout, touch gestures, stacking,
   # canvas, WebGL, a fake camera and downloads, on an emulated iPhone plus a
