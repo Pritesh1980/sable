@@ -179,3 +179,56 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+
+  # Mobile touch-target audit (#73): walks every route in a real mobile
+  # browser context (hover: none) and fails on undersized (<44x44) or occluded
+  # controls. Runs beside test-and-build and e2e using the cached Chromium.
+  touch-targets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium for Playwright
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium OS dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+      - name: Build offline demo
+        run: npm run build
+        env:
+          VITE_BASE: /
+          VITE_BACKEND: local
+          VITE_AUTH_BACKEND: local
+          VITE_AI_RELAY_URL: ''
+          VITE_PRIVATE_OWNER_ID: ''
+          VITE_OWNER_EMAIL: ''
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
+      - name: Run mobile touch-target audit
+        run: |
+          npx vite preview --port 4179 --strictPort --bypass-lock >/tmp/sable-targets.log 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill "$PREVIEW_PID" 2>/dev/null || true; wait "$PREVIEW_PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:4179 >/dev/null && break
+            sleep 0.5
+          done
+          npm run audit:targets -- http://localhost:4179 --check

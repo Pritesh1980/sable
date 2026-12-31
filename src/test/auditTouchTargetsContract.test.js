@@ -41,11 +41,12 @@ describe('touch-target audit script (#73)', () => {
     }
   })
 
-  // It reports findings; it does not gate on them. Making it fail on offenders
-  // needs an agreed baseline first, and a red run on day one would just get
-  // switched off.
-  it('exits 0 however many offenders it finds', () => {
+  // Default reporting mode exits 0; --check gates CI on offenders or occlusion.
+  it('exits 0 by default and supports --check gating with a step summary', () => {
     expect(script).toMatch(/process\.exit\(0\)/)
+    expect(script).toContain('--check')
+    expect(script).toContain('GITHUB_STEP_SUMMARY')
+    expect(script).toMatch(/serviceWorkers:\s*'block'/)
   })
 
   // It does fail when it could not measure the right thing. An audit that

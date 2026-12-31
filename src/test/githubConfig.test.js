@@ -198,6 +198,9 @@ describe('GitHub repository configuration', () => {
     expect(ci).toContain('shard: [1, 2]')
     expect(ci).toContain('--shard=${{ matrix.shard }}/${{ strategy.job-total }}')
     expect(ci).toContain('playwright-report-shard-${{ matrix.shard }}')
+    expect(ci).toContain('touch-targets:')
+    expect(ci).toContain('npm run audit:targets -- http://localhost:4179 --check')
+    expect(JSON.parse(readRepoFile('package.json')).scripts['capture:guide']).toBe('node scripts/captureGuide.mjs')
     for (const wf of [ci, smoke]) {
       expect(wf).toContain('path: ~/.cache/ms-playwright')
       expect(wf).toContain('actions/cache@')

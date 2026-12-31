@@ -10,21 +10,38 @@
 // The judgement lives in `src/a11y/touchTargets.js` and is unit-tested; this file
 // is only the browser half, deliberately thin.
 //
-// Prerequisites: a dev server on the local backend, and Playwright's browsers
-// (`npx playwright install chromium`). See docs/MAINTAINING.md.
+// Prerequisites: a dev or preview server on the local backend, and Playwright's
+// browsers (`npx playwright install chromium`). See docs/MAINTAINING.md.
 //
 //   VITE_BACKEND=local npm run dev -- --port 5174
 //   npm run audit:targets -- http://localhost:5174
+//   npm run audit:targets -- http://localhost:5174 --check   # exit 1 on offenders/occlusion
+import { appendFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { MIN_TARGET_PX, summarise, formatOffender } from '../src/a11y/touchTargets.js'
 
-const BASE = (process.argv[2] || 'http://localhost:5174').replace(/\/$/, '')
+const { values, positionals } = parseArgs({
+  args: process.argv.slice(2),
+  options: { check: { type: 'boolean', default: false } },
+  allowPositionals: true,
+  strict: true,
+})
+
+const BASE = (positionals[0] || 'http://localhost:5174').replace(/\/$/, '')
+const CHECK_MODE = values.check
 const ROUTES = ['/', '/gallery', '/brief', '/conventions', '/studios', '/concepts', '/settings', '/help']
+const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', 'fonts.googleapis.com', 'fonts.gstatic.com'])
 
 // A phone viewport is not a phone: only a mobile context reports `hover: none`,
 // which decides whether hover-revealed controls are on screen at all. Same
 // reasoning as the screenshot recipe.
-const CONTEXT = { viewport: { width: 430, height: 920 }, isMobile: true, hasTouch: true }
+const CONTEXT = {
+  viewport: { width: 430, height: 920 },
+  isMobile: true,
+  hasTouch: true,
+  serviceWorkers: 'block',
+}
 
 // Occlusion needs each control scrolled into the middle of the screen first:
 // the fixed bottom nav covers whatever happens to be under it, which is every
@@ -90,11 +107,15 @@ const measureInPage = () => {
 
 const browser = await chromium.launch()
 const context = await browser.newContext(CONTEXT)
+await context.route('**/*', (route) => {
+  const { hostname } = new URL(route.request().url())
+  return ALLOWED_HOSTS.has(hostname) ? route.continue() : route.abort()
+})
 const page = await context.newPage()
 
 // Seed the fictional demo dataset so pages have real content to measure; an
 // empty app has almost no controls and would audit as clean.
-await page.goto(`${BASE}/?demo=1`)
+await page.goto(`${BASE}/?demo=1`, { waitUntil: 'domcontentloaded' })
 await page.waitForTimeout(2500)
 
 // Fail loudly rather than measure the wrong thing. Pointed at a server on a
@@ -108,7 +129,7 @@ const seeded = await page.evaluate(() => ({
 if (seeded.onLogin || !seeded.artists) {
   console.error(
     `\nNot signed in to the demo at ${BASE} — the audit would measure the Login page under every route.\n` +
-      'Start the server on the local backend: VITE_BACKEND=local npm run dev -- --port 5174\n'
+      'Start the server on the local backend: VITE_BACKEND=local npm run dev -- --port 5174\n',
   )
   await browser.close()
   process.exit(1)
@@ -116,11 +137,11 @@ if (seeded.onLogin || !seeded.artists) {
 
 const all = []
 for (const route of ROUTES) {
-  await page.goto(`${BASE}${route}`)
-  await page.waitForTimeout(1200)
+  await page.goto(`${BASE}${route}`, { waitUntil: 'domcontentloaded' })
+  await page.waitForTimeout(800)
   // A lazily-loaded route can still be showing an empty Suspense fallback, which
   // would audit as a clean page.
-  await page.waitForSelector('nav a, [role="navigation"] a', { timeout: 10000 }).catch(() => {})
+  await page.waitForSelector('nav[aria-label="Main"], nav a, [role="navigation"] a', { timeout: 10000 }).catch(() => {})
   const found = await page.evaluate(measureInPage)
   if (found.length === 0) console.error(`  ! ${route} rendered no controls — check it loaded`)
   // Positional identity: both passes walk the same selector in document order,
@@ -132,6 +153,7 @@ for (const route of ROUTES) {
 await browser.close()
 
 const { checked, offenders, uniqueOffenders, occluded, byRoute } = summarise(all, MIN_TARGET_PX)
+const ok = uniqueOffenders.length === 0 && occluded.length === 0
 
 console.log(`\nTouch-target audit — minimum ${MIN_TARGET_PX}x${MIN_TARGET_PX}, ${CONTEXT.viewport.width}x${CONTEXT.viewport.height} mobile context`)
 console.log(`checked ${checked} controls across ${ROUTES.length} routes`)
@@ -154,6 +176,29 @@ for (const el of uniqueOffenders) {
   console.log(formatOffender(el) + repeats + shared)
 }
 
-// Reporting tool, not a gate: it always exits 0 so a run never blocks anything.
-// Turning it into a gate needs a baseline first — see #73.
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const lines = [
+    '### Mobile Touch-Target Audit',
+    '',
+    `Status: **${ok ? 'PASS' : 'FAIL'}** · Minimum: **${MIN_TARGET_PX}×${MIN_TARGET_PX}px** · Viewport: **${CONTEXT.viewport.width}×${CONTEXT.viewport.height}**`,
+    '',
+    '| Metric | Count |',
+    '|---|---:|',
+    `| Controls checked | ${checked} |`,
+    `| Routes audited | ${ROUTES.length} |`,
+    `| Undersized (distinct) | ${uniqueOffenders.length} |`,
+    `| Occluded | ${occluded.length} |`,
+  ]
+  if (!ok) {
+    lines.push('', '#### Findings', '')
+    for (const el of occluded) lines.push(`- Occluded: \`${formatOffender(el)}\``)
+    for (const el of uniqueOffenders) lines.push(`- Undersized: \`${formatOffender(el)}\``)
+  }
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n\n`)
+}
+
+if (CHECK_MODE && !ok) {
+  process.exit(1)
+}
+// Default reporting mode exits 0 so exploratory local runs do not block work.
 process.exit(0)

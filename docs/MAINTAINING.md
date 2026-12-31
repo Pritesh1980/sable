@@ -18,23 +18,29 @@ docs heading, update the topic's `guide` anchor.
 
 ## Regenerating screenshots
 
-For phone header and Grid updates, run `node scripts/captureLayoutGuide.mjs`
-against the isolated server below. It refreshes `home-mobile.png`, `wall-mobile.png`,
-`gallery-filmstrip.png`, `gallery-grid.png` and `help-overview.png` at 430 × 920,
-plus `home.png`, `wall.png` and `gallery-grid-desktop.png` at 1280 × 900. Home is `/`;
-the Wall is the default view at `/gallery`.
+All guide captures run through one shared runner (`npm run capture:guide`), with suites
+defined in `scripts/guideCapture/suites.js` and shared helpers in
+`scripts/guideCapture/helpers.js`. Pass `--list` to print every suite and screenshot slug,
+`--suite <name>` to run a single suite, or `--only <slug1,slug2>` to refresh specific shots
+(it selects only the suites that own them):
 
-For capture-only updates, run `node scripts/captureIntakeGuide.mjs`
-against the isolated server below. This refreshes `artist-capture.png` (430 × 920),
-`settings.png` with the iPhone-only Shortcut setup copy, and `help-overview.png`.
-Artists (Wall and the other views) uses `AddArtistModal`; screenshot analysis must be started
-explicitly, never by silently adding a key or sending a paid request during capture.
+```bash
+npm run capture:guide -- --list
+GUIDE_URL=http://localhost:5174 npm run capture:guide
+GUIDE_URL=http://localhost:5174 npm run capture:guide -- --only nav-more,manage-list
+GUIDE_URL=http://localhost:5174 npm run capture:guide -- --suite layout
+GUIDE_URL=http://localhost:5174 npm run capture:guide -- --suite intake
+GUIDE_URL=http://localhost:5174 npm run capture:guide -- --suite brief-card
+GUIDE_URL=http://localhost:5174 npm run capture:guide -- --suite concept-ideas
+GUIDE_URL=http://localhost:5174 npm run capture:guide -- --suite show-pack
+GUIDE_URL=http://localhost:5174 npm run capture:guide -- --suite arm
+npm run capture:guide -- --suite refinement --url http://localhost:4181
+```
 
-For Brief card changes, run `GUIDE_URL=http://localhost:15474 node scripts/captureBriefCardGuide.mjs`
-against the isolated local-backend server. It refreshes `brief-idea-editor.png` at
-430 × 920 and `brief-card-preview.png` at 1280 × 900, using fictional references only.
-The second image is linked from the Ideas guide. Real iPhone Safari sharing is a
-separate acceptance check; Chromium emulation cannot prove native share-sheet activation.
+Real iPhone Safari sharing is a separate acceptance check; Chromium emulation cannot prove
+native share-sheet activation. For desktop Blender on-body renders in `docs/images/`, run
+`npm run render:demo-guide` (uses only `public/models/designs/` fictional artwork; see
+[Blender guide](BLENDER.md#demo-and-guide-renders)).
 
 Screenshots are captured against the dev server with Playwright at a phone viewport
 (`430 × 920`), plus a couple at desktop width (`1280 × 900`). Capture **viewport** shots,
@@ -72,12 +78,13 @@ with Reorder **off** — that is the view people arrive in.
    // Concepts — { id, prompt, imageUrl, response, tags[], createdAt, updatedAt }
    // See scripts/captureGuide.mjs for the current safe fixture and capture pattern.
    ```
-3. Run `node scripts/captureGuide.mjs` (or set `GUIDE_URL` for another local port).
-   To refresh individual images, use `GUIDE_ONLY=nav-more,manage-list node scripts/captureGuide.mjs`.
-   Use comma-separated names without `.png`. Both passes still run. The script writes the
-   selected images only after both passes succeed and all requested names match.
-   It captures the public demo surfaces below. Then run the fictional refinement
-   capture described later for the four remaining images.
+3. Run `npm run capture:guide` (or pass `--url` / `GUIDE_URL` for another local port).
+   To refresh individual images, use `npm run capture:guide -- --only nav-more,manage-list`
+   (the `GUIDE_ONLY` env var still works too).
+   Use comma-separated names without `.png`. The runner picks only the suites that own
+   those names and writes the PNGs only after the browser closes and all requested names match.
+   It captures the public demo surfaces below. Run `--suite refinement --url http://localhost:4181`
+   against the fictional refinement server described later for the three refinement images.
    Keep the existing filenames:
 
    | Route | Files |
@@ -88,7 +95,7 @@ with Reorder **off** — that is the view people arrive in.
    | `/gallery?mode=manage` | `manage-list.png`, `manage-artist-expanded.png` |
    | `/brief` | `brief-list.png`, `brief-idea-editor.png` |
    | `/brief?tab=boards` | `boards-list.png`, `board-editor.png` |
-   | `/conventions` | `conventions.png`, `show-pack.png`, `show-pack-viewer.png` (see `captureShowPackGuide.mjs` below) |
+   | `/conventions` | `conventions.png`, `show-pack.png`, `show-pack-viewer.png` (`--suite show-pack`, clock pinned to 26 Nov 2026) |
    | `/studios` | `studios.png` |
    | `/concepts` | `concepts.png` (desktop, composer open), `concept-card.png` (desktop, concept full-screen with `I` panel open) |
    | `/settings` | `settings.png` |
@@ -100,27 +107,6 @@ with Reorder **off** — that is the view people arrive in.
    (Doing this with the Playwright MCP: resize → navigate → `browser_evaluate` to seed → reload →
    wait ~1.5s for images → `browser_take_screenshot` per state, clicking view toggles / opening
    modals as needed.)
-
-For Concepts → Ideas guide captures, run
-`GUIDE_URL=http://localhost:15484 node scripts/captureConceptIdeasGuide.mjs` against
-an isolated local-backend server. It refreshes `concept-idea-picker.png` and
-`concept-idea-draft.png` at 430 × 920 using fictional Japanese-inspired demo images.
-
-For Radar and its Offline pack (#209), run
-`GUIDE_URL=http://localhost:15519 node scripts/captureShowPackGuide.mjs` against an isolated
-local-backend server (a `vite preview` of a local-env build works too). With the clock pinned
-to 26 Nov 2026 it refreshes `conventions.png`, then marks two demo artists as going to UK
-Tattoo Fest, prepares their pack and captures `show-pack.png` (the ready card) and
-`show-pack-viewer.png` (the pack opened), all at 430 × 920.
-
-For the 3D arm guide capture, run
-`GUIDE_URL=http://localhost:15494 node scripts/captureArmGuide.mjs` against an isolated
-local-backend server. It refreshes `concept-arm.png` at 430 × 920 from the fictional
-hourglass design in `public/models/designs/`, waiting for the view to settle first.
-
-For the desktop Blender on-body renders in `docs/images/`, run `npm run render:demo-guide`
-(uses only `public/models/designs/` fictional artwork; see
-[Blender guide](BLENDER.md#demo-and-guide-renders)).
 
 ## Demo image assets
 
@@ -138,12 +124,15 @@ public-use consent before being added to the repository.
 VITE_BACKEND=local npm run dev -- --port 5174
 npx playwright install chromium   # once
 npm run audit:targets -- http://localhost:5174
+npm run audit:targets -- http://localhost:5174 --check   # exit 1 on offenders/occlusion (used in CI)
 ```
 
 `scripts/auditTouchTargets.mjs` walks every route in a **mobile** browser context,
-measures each interactive control, and lists anything under 44 × 44. It reports; it
-never fails. The judgement is in `src/a11y/touchTargets.js` and is unit-tested — this
-is the same pure-module-plus-thin-wrapper split the service worker uses.
+measures each interactive control, and lists anything under 44 × 44 or occluded.
+By default it reports and exits 0; passing `--check` (as the `touch-targets` CI job
+does) exits 1 on any undersized or occluded control. The judgement is in
+`src/a11y/touchTargets.js` and is unit-tested — this is the same pure-module-plus-thin-wrapper
+split the service worker uses.
 
 It exists because the source scan in `src/test/a11yAffordances.spec.js` **cannot** do
 this job, and it is worth understanding why before trusting a green suite here. That
@@ -227,10 +216,10 @@ Reports use `test-results/refinement/`, separate from `test-results/public/`.
 See [the fixture coverage](../e2e/README.md). Phone Chromium is not Safari/home-screen
 persistence proof; real-device validation remains in [activation](RELAY-ACTIVATION.md).
 
-To recapture `concept-card.png`, `settings.png`,
-`concept-refinement.png` and `concept-refinement-compare.png`, build with the same
-fictional env as `playwright.refinement.config.js`, serve `dist-refinement` on port
-4181, and run `node scripts/captureRefinementGuide.mjs`. An isolated dev server using
+To recapture `concept-card.png`, `concept-refinement.png` and
+`concept-refinement-compare.png`, build with the same fictional env as
+`playwright.refinement.config.js`, serve `dist-refinement` on port 4181, and run
+`npm run capture:guide -- --suite refinement --url http://localhost:4181`. An isolated dev server using
 `vite.refinement.config.js` and the same fictional env on 4181 also works for capture;
 do not use that config for deployment. It uses synthetic PNGs,
 desktop 1280 x 900 and mobile 430 x 920 with `isMobile` and touch, viewport-only.
